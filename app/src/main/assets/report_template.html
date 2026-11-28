@@ -1,0 +1,1676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'nonce-__CSP_NONCE__'; img-src data:;">
+<title>BatteryPulse Report</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #141820;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --border: #262c36;
+    --sec: #1c222d;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+    --c1: #58a6ff;
+    --c3: #d29922;
+    --c4: #a371f7;
+    --rad: 10px;
+    --sans: system-ui, -apple-system, Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 12px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand p { font-size: 11px; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab {
+    background: var(--sec);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab.active { background: var(--c1); color: #0b0f14; border-color: var(--c1); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--rad);
+    padding: 10px 11px;
+  }
+  .kpi-lbl { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+  .kpi-val { font-size: 15px; font-weight: 700; font-family: var(--mono); }
+  .kpi-sub { font-size: 10px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--rad);
+    padding: 14px;
+  }
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .panel-head h2 { font-size: 13px; font-weight: 600; }
+  .sub { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  .mono { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+  .good { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .bad { color: var(--bad); }
+  .muted { color: var(--muted); }
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    font-family: var(--mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--sec);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.bad { color: var(--bad); border-color: var(--bad); }
+  .badge.sf { color: var(--c4); border-color: var(--c4); }
+  .badge.day { color: var(--c1); border-color: var(--c1); }
+  .badge.night { color: var(--c4); border-color: var(--c4); }
+  .badge.mixed { color: var(--warn); border-color: var(--warn); }
+  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th {
+    text-align: left;
+    font-size: 10px;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 6px 6px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr.clickable { cursor: pointer; }
+  tbody tr.clickable:hover { background: var(--sec); }
+  .num { text-align: right; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+  .bar-list { display: flex; flex-direction: column; gap: 8px; }
+  .bar-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; overflow: hidden; }
+  .bar-row.clickable {
+    cursor: pointer;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: rgba(28, 34, 45, 0.45);
+    border: 1px solid var(--border);
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  .bar-row.clickable:hover { background: var(--sec); }
+  .bar-row.clickable.active {
+    background: rgba(88, 166, 255, 0.10);
+    border-color: var(--c1);
+  }
+  .bar-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
+  .bar-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+  .bar-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-val { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--fg); flex-shrink: 0; white-space: nowrap; }
+  .bar-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .bar-stats span { white-space: nowrap; }
+  .bar-meta { font-size: 10.5px; color: var(--muted); line-height: 1.35; word-break: break-word; }
+  .wake-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 11.5px; min-width: 0; }
+  .wake-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wake-val { font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
+  .track { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 3px; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pill {
+    background: var(--sec);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-family: var(--mono);
+    cursor: pointer;
+  }
+  .pill.active { background: var(--c1); color: #0b0f14; border-color: var(--c1); font-weight: 600; }
+  .view { display: none; flex-direction: column; gap: 12px; }
+  .view.active { display: flex; }
+  .split-card {
+    background: var(--sec);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .split-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .split-title { font-size: 12px; font-weight: 700; }
+  .split-metrics { display: flex; gap: 12px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; margin-top: 2px; }
+  .finding {
+    border-left: 3px solid var(--c1);
+    padding: 8px 12px;
+    background: var(--sec);
+    border-radius: 0 7px 7px 0;
+    margin-bottom: 8px;
+  }
+  .finding.ok { border-left-color: var(--ok); }
+  .finding.warn { border-left-color: var(--warn); }
+  .finding.bad { border-left-color: var(--bad); }
+  .finding h3 { font-size: 12.5px; margin-bottom: 3px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .finding p { font-size: 12px; color: var(--muted); }
+  .legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .empty {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--rad);
+    padding: 28px 18px;
+    text-align: center;
+  }
+  .empty h2 { font-size: 16px; margin-bottom: 6px; }
+  .empty p { font-size: 12.5px; color: var(--muted); max-width: 460px; margin: 0 auto 16px; }
+  .btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    background: var(--c1);
+    color: #0b0f14;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn.sec { background: var(--sec); color: var(--fg); border: 1px solid var(--border); font-weight: 600; }
+  .del-btn {
+    background: transparent;
+    color: var(--bad);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="appRoot">
+  <div class="topbar">
+    <div class="brand">
+      <h1>BatteryPulse Report</h1>
+      <p id="metaLine">__DEVICE_META__ · Generated __GENERATED_AT__</p>
+    </div>
+    <div class="tabs" id="tabBar">
+      <button class="tab active" data-view="trends">Trends</button>
+      <button class="tab" data-view="explorer">Explorer</button>
+      <button class="tab" data-view="apps">App Usage</button>
+      <button class="tab" data-view="findings">Diagnostics</button>
+    </div>
+  </div>
+
+  <div id="errorCard" class="empty" style="display:none">
+    <h2>Unable to Render Report</h2>
+    <p id="errorCardMsg"></p>
+  </div>
+
+  <div id="emptyState" class="empty" style="display:none">
+    <h2>No Snapshots Yet</h2>
+    <p>Tap <strong>Capture Now</strong> to record a read-only battery snapshot via Shizuku or ADB DUMP permission, or import an existing JSON snapshot archive.</p>
+    <div class="btn-row">
+      <button class="btn" id="btnEmptyCapture">Capture First Snapshot</button>
+      <button class="btn sec" id="btnEmptyImport">Import Snapshots JSON</button>
+    </div>
+  </div>
+
+  <div id="mainContent" style="display:none;flex-direction:column;gap:12px">
+    <div class="kpis" id="kpiStrip"></div>
+
+    <!-- VIEW 1: TRENDS -->
+    <div class="view active" id="view-trends">
+      <div class="grid2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Overnight Standby Trend (mA)</h2>
+            <span class="badge ok" id="bestNightBadge">Best: —</span>
+          </div>
+          <div class="sub">Screen-off overnight drain &amp; deep-sleep % (dashed = 30 mA target)</div>
+          <svg id="overnightTrendSvg" viewBox="0 0 320 175" width="100%" height="175"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Active Day Drain (mA) &amp; SOT</h2>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--c1)"></i>Day mA</span>
+              <span><i class="dot" style="background:var(--c4)"></i>SOT min</span>
+              <span class="badge day" id="avgDayBadge">Avg: —</span>
+            </div>
+          </div>
+          <div class="sub">Non-overnight average current draw vs. daytime screen-on minutes</div>
+          <svg id="daytimeTrendSvg" viewBox="0 0 320 175" width="100%" height="175"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Wi-Fi Aborts/hr &amp; Screen-Off Awake %</h2>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--c1)"></i>cnss-kiwi/hr</span>
+            <span><i class="dot" style="background:var(--c3)"></i>Off Awake %</span>
+          </div>
+        </div>
+        <div class="sub">Tracks kernel Wi-Fi suspend aborts vs. screen-off awake ratio</div>
+        <svg id="wifiTrendSvg" viewBox="0 0 640 175" width="100%" height="175"></svg>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>All Tracked Snapshots</h2>
+          <span class="sub" style="margin:0">Tap any row to inspect hourly, split &amp; per-app breakdown</span>
+        </div>
+        <div class="pills" id="trendFilterPills" style="margin-top:8px"></div>
+        <div class="tbl-wrap">
+          <table id="snapTable">
+            <thead>
+              <tr>
+                <th>Snapshot</th>
+                <th>Type</th>
+                <th class="num">Dur</th>
+                <th class="num">SOT</th>
+                <th class="num">mAh</th>
+                <th class="num">Day mA</th>
+                <th class="num">Night mA</th>
+                <th class="num">Off</th>
+                <th class="num">Awk</th>
+                <th class="num">Mcast</th>
+                <th class="num">FSD</th>
+                <th class="num">AOD</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: SNAPSHOT EXPLORER -->
+    <div class="view" id="view-explorer">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Select Snapshot</h2>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="mono muted" id="expMeta"></span>
+            <button id="btnDeleteSnap" class="del-btn" style="display:none">Delete</button>
+          </div>
+        </div>
+        <div class="pills" id="expFilterPills" style="margin-top:8px;margin-bottom:6px"></div>
+        <div class="pills" id="snapPills"></div>
+        <div class="kpis" id="expKpis"></div>
+        <div class="grid2" id="expSplit" style="margin-top:10px;display:none"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Hourly Drain (mAh) &amp; Screen-Off Awake %</h2>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--c1)"></i>Drain mAh</span>
+            <span><i class="dot" style="background:var(--ok)"></i>Sleep &lt;30 mA</span>
+            <span><i class="dot" style="background:var(--c3)"></i>Off Awake %</span>
+          </div>
+        </div>
+        <div class="sub" id="expHourlySub"></div>
+        <svg id="expHourlySvg" viewBox="0 0 680 190" width="100%" height="190"></svg>
+      </div>
+
+      <div class="grid2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Top Power Consumers (mAh)</h2>
+            <span class="badge sf" id="expSfBadge"></span>
+          </div>
+          <div class="sub" id="expAppSub">Direct modeled power</div>
+          <div class="bar-list" id="expApps"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Top Wakelocks &amp; Suspend Aborts</h2>
+            <span class="badge" id="expFsdBadge"></span>
+          </div>
+          <div class="sub">Kernel wakeup reasons &amp; partial app wakelocks</div>
+          <div id="expWakes" class="bar-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: APP USAGE TRACKER -->
+    <div class="view" id="view-apps">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>App Battery Usage Tracker</h2>
+          <span class="badge" id="appScopeBadge">0 apps</span>
+        </div>
+        <div class="sub">Aggregates modeled power across snapshots. Tap any app below to inspect its cycle-by-cycle trend.</div>
+        <div class="pills" id="appScopePills" style="margin-bottom:0"></div>
+      </div>
+
+      <div class="panel" id="appTrendPanel">
+        <div class="panel-head">
+          <h2 id="appTrendTitle">App Usage Trend</h2>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--c1)"></i>mAh</span>
+            <span><i class="dot" style="background:var(--c3)"></i>mAh/hr</span>
+          </div>
+        </div>
+        <div class="sub" id="appTrendSub">Select an app from the ranked list below</div>
+        <div class="kpis" id="appDetailKpis" style="margin-bottom:10px"></div>
+        <svg id="appTrendSvg" viewBox="0 0 680 185" width="100%" height="185"></svg>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Ranked Power Consumers</h2>
+          <span class="sub" style="margin:0">Sorted by cumulative mAh in selected scope</span>
+        </div>
+        <div class="bar-list" id="appRankList" style="margin-top:8px"></div>
+      </div>
+    </div>
+
+    <!-- VIEW 4: AUTO-DIAGNOSTICS -->
+    <div class="view" id="view-findings">
+      <div class="panel">
+        <div class="panel-head"><h2>Automated Diagnostics</h2></div>
+        <div class="sub">Computed automatically from your captured &amp; imported snapshots</div>
+        <div id="autoFindings"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script nonce="__CSP_NONCE__">
+const SNAPSHOTS = __DATA_JSON__;
+const ns = "http://www.w3.org/2000/svg";
+
+let VALID = [];
+let activeSnapId = null;
+let trendFilter = "all";
+let explorerFilter = "all";
+let appScope = "all";
+let selectedAppKey = null;
+
+function esc(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function round1(v) {
+  return Math.round(num(v) * 10) / 10;
+}
+
+function shortDate(label) {
+  const s = String(label || "").trim();
+  if (!s) return "—";
+  const parts = s.split(/\s+/);
+  if (parts.length >= 2) return parts[0] + " " + parts[1];
+  return parts[0];
+}
+
+function svgEl(tag, attrs, text) {
+  const e = document.createElementNS(ns, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, String(v));
+  if (text !== undefined) e.textContent = String(text);
+  return e;
+}
+
+function renderFatalError(err) {
+  const card = document.getElementById("errorCard");
+  const msg = document.getElementById("errorCardMsg");
+  const main = document.getElementById("mainContent");
+  const empty = document.getElementById("emptyState");
+  if (main) main.style.display = "none";
+  if (empty) empty.style.display = "none";
+  if (msg) msg.textContent = "A dashboard rendering error occurred: " + (err && err.message ? err.message : String(err));
+  if (card) card.style.display = "block";
+}
+
+function parseWindowHours(winStr) {
+  if (typeof winStr !== "string") return null;
+  const m = winStr.match(/(\d{1,2})(?::\d{2})?\s*[–\-~to]+\s*(\d{1,2})(?::\d{2})?/i);
+  if (!m) return null;
+  const start = parseInt(m[1], 10);
+  const end = parseInt(m[2], 10);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start, end };
+}
+
+function hourInRange(hh, range) {
+  if (!Number.isFinite(hh)) return false;
+  if (range.start <= range.end) {
+    return hh >= range.start && hh <= range.end;
+  }
+  return hh >= range.start || hh <= range.end;
+}
+
+function extractHourNum(h) {
+  const raw = String((h && h.hour) || "");
+  const m = raw.match(/(\d{1,2})\s*$/);
+  return m ? parseInt(m[1], 10) : NaN;
+}
+
+function sessionBadgeHtml(type) {
+  if (type === "overnight") return '<span class="badge night">Night</span>';
+  if (type === "daytime") return '<span class="badge day">Day</span>';
+  return '<span class="badge mixed">Mixed</span>';
+}
+
+function sessionShortTag(type) {
+  if (type === "overnight") return "N";
+  if (type === "daytime") return "D";
+  return "M";
+}
+
+function enrichSnapshot(raw) {
+  const s = Object.assign({}, raw);
+  s.id = String(s.id || "").trim();
+  s.label = String(s.label || s.id).trim();
+  const hrs = Array.isArray(s.hourly) ? s.hourly : [];
+  const hasOvernight = !!(s.overnight && typeof s.overnight === "object" && num(s.overnight.avg_ma) > 0 && num(s.overnight.hours) > 0);
+  const onBatH = num(s.on_battery_h);
+  const dischargeMah = num(s.discharge_mah);
+
+  // Derive daytime summary if not provided by parser/script
+  let daytime = (s.daytime && typeof s.daytime === "object" && num(s.daytime.hours) > 0) ? Object.assign({}, s.daytime) : null;
+  if (!daytime && !s.is_sdhms_only) {
+    if (!hasOvernight) {
+      if (onBatH > 0) {
+        const scrOnM = Math.round(num(s.screen_on_m));
+        const scrOffH = round1(Math.max(0, onBatH - scrOnM / 60));
+        const drain = Math.round(dischargeMah);
+        const avgMa = Math.round(num(s.avg_ma) || (onBatH > 0 ? drain / onBatH : 0));
+        const estStandby = Math.min(drain, Math.round(num(s.off_ma) * scrOffH));
+        const estActive = Math.max(0, drain - estStandby);
+        const win = hrs.length
+          ? `${String(hrs[0].hour || "").slice(-2)}:00–${String(hrs[hrs.length - 1].hour || "").slice(-2)}:59`
+          : "";
+        daytime = {
+          hours: round1(onBatH),
+          drain_mah: drain,
+          avg_ma: avgMa,
+          screen_on_m: scrOnM,
+          screen_off_h: scrOffH,
+          screen_off_awk_pct: round1(num(s.screen_off_awk_pct)),
+          active_mah: estActive,
+          standby_mah: estStandby,
+          window: win
+        };
+      }
+    } else {
+      const nightH = num(s.overnight.hours);
+      const nightDrain = num(s.overnight.drain_mah) || Math.round(num(s.overnight.avg_ma) * nightH);
+      const winRange = parseWindowHours(s.overnight.window);
+      const dayHrs = hrs.filter(h => {
+        if (!h || num(h.drain_mah) < 0) return false;
+        if (h.is_overnight === true) return false;
+        if (h.is_overnight === false) return true;
+        const hh = extractHourNum(h);
+        const isNightHour = winRange
+          ? (hourInRange(hh, winRange) && num(h.scr_on_m) < 5)
+          : ((hh >= 1 && hh <= 6) && num(h.scr_on_m) < 5);
+        return !isNightHour;
+      });
+      const remH = Math.max(0, onBatH - nightH);
+      if (dayHrs.length > 0 && (remH >= 0.5 || dayHrs.some(h => num(h.scr_on_m) >= 5))) {
+        const sumDrain = dayHrs.reduce((acc, h) => acc + Math.max(0, num(h.drain_mah)), 0);
+        const sumScrM = dayHrs.reduce((acc, h) => acc + Math.max(0, num(h.scr_on_m)), 0);
+        const sumActive = dayHrs.reduce((acc, h) => acc + (num(h.scr_on_m) >= 5 ? Math.max(0, num(h.drain_mah)) : 0), 0);
+        const sumStandby = dayHrs.reduce((acc, h) => acc + (num(h.scr_on_m) < 5 ? Math.max(0, num(h.drain_mah)) : 0), 0);
+        const dHours = round1(remH >= 0.5 && Math.abs(remH - dayHrs.length) <= 1.5 ? remH : dayHrs.length);
+        const scrOnM = Math.round(sumScrM > 0 ? sumScrM : num(s.screen_on_m));
+        const scrOffH = round1(Math.max(0, dHours - scrOnM / 60));
+        let awkWeightSum = 0;
+        let awkValSum = 0;
+        dayHrs.forEach(h => {
+          const w = Math.max(1, 60 - Math.min(60, num(h.scr_on_m)));
+          awkWeightSum += w;
+          awkValSum += num(h.off_awk_pct) * w;
+        });
+        const dayAwkPct = awkWeightSum > 0 ? round1(awkValSum / awkWeightSum) : round1(num(s.screen_off_awk_pct));
+        const drain = Math.round(sumDrain);
+        const avgMa = dHours > 0 ? Math.round(drain / dHours) : 0;
+        daytime = {
+          hours: dHours,
+          drain_mah: drain,
+          avg_ma: avgMa,
+          screen_on_m: scrOnM,
+          screen_off_h: scrOffH,
+          screen_off_awk_pct: dayAwkPct,
+          active_mah: Math.round(sumActive),
+          standby_mah: Math.round(sumStandby),
+          window: `${String(dayHrs[0].hour || "").slice(-2)}:00–${String(dayHrs[dayHrs.length - 1].hour || "").slice(-2)}:59`
+        };
+      } else if (remH >= 0.75) {
+        const drain = Math.max(0, Math.round(dischargeMah - nightDrain));
+        const dHours = round1(remH);
+        const scrOnM = Math.round(num(s.screen_on_m));
+        const scrOffH = round1(Math.max(0, dHours - scrOnM / 60));
+        const estStandby = Math.min(drain, Math.round(num(s.off_ma) * scrOffH));
+        daytime = {
+          hours: dHours,
+          drain_mah: drain,
+          avg_ma: dHours > 0 ? Math.round(drain / dHours) : 0,
+          screen_on_m: scrOnM,
+          screen_off_h: scrOffH,
+          screen_off_awk_pct: round1(num(s.screen_off_awk_pct)),
+          active_mah: Math.max(0, drain - estStandby),
+          standby_mah: estStandby,
+          window: "non-overnight"
+        };
+      }
+    }
+  }
+  s.daytime = daytime;
+
+  // Derive session_type if missing or invalid
+  const validTypes = { overnight: true, daytime: true, mixed: true };
+  if (!validTypes[s.session_type]) {
+    const hasDay = !!(s.daytime && num(s.daytime.hours) >= 0.5);
+    if (s.is_sdhms_only) {
+      s.session_type = "overnight";
+    } else if (hasOvernight && hasDay) {
+      s.session_type = "mixed";
+    } else if (hasOvernight) {
+      s.session_type = "overnight";
+    } else {
+      s.session_type = "daytime";
+    }
+  }
+
+  // Normalize top_apps with fallback pct and mah_per_hr
+  const rawApps = Array.isArray(s.top_apps) ? s.top_apps : [];
+  const sumAppMah = rawApps.reduce((acc, a) => acc + (a ? num(a.mah) : 0), 0);
+  const pctDenom = dischargeMah > 0 ? dischargeMah : (sumAppMah > 0 ? sumAppMah : 1);
+  s.top_apps = rawApps
+    .filter(a => a && typeof a === "object")
+    .map(a => {
+      const copy = Object.assign({}, a);
+      const mah = num(copy.mah);
+      copy.mah = mah;
+      copy.name = String(copy.name || copy.pkg || copy.uid || "Unknown");
+      copy.pct = (copy.pct != null && Number.isFinite(Number(copy.pct)))
+        ? round1(Number(copy.pct))
+        : round1((mah / pctDenom) * 100);
+      copy.mah_per_hr = (copy.mah_per_hr != null && Number.isFinite(Number(copy.mah_per_hr)))
+        ? round1(Number(copy.mah_per_hr))
+        : (onBatH >= 0.1 ? round1(mah / onBatH) : 0);
+      return copy;
+    });
+
+  return s;
+}
+
+function isSystemUid(uid) {
+  if (!uid) return false;
+  const u = String(uid).trim();
+  if (/^\d+$/.test(u)) return parseInt(u, 10) < 10000;
+  return false;
+}
+
+let globalUidPkgMap = new Map();
+
+function rebuildUidPkgMap(snapshots) {
+  const m = new Map();
+  (snapshots || []).forEach(s => {
+    (Array.isArray(s.top_apps) ? s.top_apps : []).forEach(a => {
+      if (a && a.uid && a.pkg && !isSystemUid(a.uid)) {
+        const uidKey = String(a.uid).trim() + (a.sf ? ":sf" : "");
+        if (!m.has(uidKey)) m.set(uidKey, String(a.pkg).trim());
+      }
+    });
+  });
+  globalUidPkgMap = m;
+}
+
+function appGroupKey(a) {
+  const sfSuffix = a && a.sf ? ":sf" : "";
+  const uid = a && a.uid ? String(a.uid).trim() : "";
+  if (isSystemUid(uid)) {
+    return "sys:" + uid + sfSuffix;
+  }
+  const directPkg = a && a.pkg ? String(a.pkg).trim() : "";
+  const backfilledPkg = (!directPkg && uid) ? (globalUidPkgMap.get(uid + sfSuffix) || "") : "";
+  const base = directPkg || backfilledPkg || uid || String((a && a.name) || "unknown").trim();
+  return base + sfSuffix;
+}
+
+function aggregateApps(snapshots) {
+  const map = new Map();
+  let cyclesWithApps = 0;
+  snapshots.forEach(s => {
+    const apps = Array.isArray(s.top_apps) ? s.top_apps : [];
+    if (!apps.length) return;
+    cyclesWithApps++;
+    const perSnap = new Map();
+    apps.forEach(a => {
+      const k = appGroupKey(a);
+      if (!perSnap.has(k)) {
+        perSnap.set(k, {
+          key: k,
+          name: a.name,
+          pkg: a.pkg || "",
+          uid: a.uid || "",
+          sf: !!a.sf,
+          mah: 0,
+          mah_per_hr: 0,
+          pct: 0,
+          cpu_mah: 0,
+          scr_mah: 0,
+          mob_mah: 0,
+          wl_mah: 0,
+          av_mah: 0,
+          bt_mah: 0,
+          net_mb: 0
+        });
+      }
+      const p = perSnap.get(k);
+      p.mah += num(a.mah);
+      p.mah_per_hr += num(a.mah_per_hr);
+      p.pct += num(a.pct);
+      p.cpu_mah += num(a.cpu_mah);
+      p.scr_mah += num(a.scr_mah);
+      p.mob_mah += num(a.mob_mah);
+      p.wl_mah += num(a.wl_mah);
+      p.av_mah += num(a.av_mah);
+      p.bt_mah += num(a.bt_mah);
+      p.net_mb += num(a.net_mb);
+    });
+
+    perSnap.forEach(p => {
+      if (!map.has(p.key)) {
+        map.set(p.key, {
+          key: p.key,
+          name: p.name,
+          pkg: p.pkg,
+          uid: p.uid,
+          sf: p.sf,
+          totalMah: 0,
+          maxMah: 0,
+          cycles: 0,
+          rateSum: 0,
+          rateCount: 0,
+          cpuSum: 0,
+          scrSum: 0,
+          mobSum: 0,
+          wlSum: 0,
+          avSum: 0,
+          btSum: 0,
+          netSum: 0,
+          history: []
+        });
+      }
+      const rec = map.get(p.key);
+      if (p.name) rec.name = p.name;
+      if (p.pkg) rec.pkg = p.pkg;
+      rec.totalMah += p.mah;
+      if (p.mah > rec.maxMah) rec.maxMah = p.mah;
+      rec.cycles += 1;
+      if (p.mah_per_hr > 0) {
+        rec.rateSum += p.mah_per_hr;
+        rec.rateCount += 1;
+      }
+      rec.cpuSum += p.cpu_mah;
+      rec.scrSum += p.scr_mah;
+      rec.mobSum += p.mob_mah;
+      rec.wlSum += p.wl_mah;
+      rec.avSum += p.av_mah;
+      rec.btSum += p.bt_mah;
+      rec.netSum += p.net_mb;
+      rec.history.push({
+        id: s.id,
+        label: s.label,
+        shortLabel: shortDate(s.label),
+        session_type: s.session_type,
+        mah: round1(p.mah),
+        mah_per_hr: round1(p.mah_per_hr),
+        pct: round1(p.pct),
+        on_battery_h: num(s.on_battery_h)
+      });
+    });
+  });
+
+  const list = Array.from(map.values()).map(r => {
+    const c = Math.max(1, r.cycles);
+    return Object.assign(r, {
+      totalMah: round1(r.totalMah),
+      avgMah: round1(r.totalMah / c),
+      avgMahPerHr: r.rateCount > 0 ? round1(r.rateSum / r.rateCount) : 0,
+      maxMah: round1(r.maxMah),
+      avgCpu: round1(r.cpuSum / c),
+      avgScr: round1(r.scrSum / c),
+      avgMob: round1(r.mobSum / c),
+      avgWl: round1(r.wlSum / c),
+      avgAv: round1(r.avSum / c),
+      avgBt: round1(r.btSum / c),
+      avgNetMb: round1(r.netSum / c)
+    });
+  });
+  list.sort((a, b) => b.totalMah - a.totalMah);
+  return { list, cyclesWithApps };
+}
+
+function switchView(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === name));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+}
+
+function bindStaticListeners() {
+  document.querySelectorAll(".tab").forEach(t => {
+    t.addEventListener("click", () => switchView(t.dataset.view));
+  });
+  const btnCap = document.getElementById("btnEmptyCapture");
+  if (btnCap) {
+    btnCap.addEventListener("click", () => {
+      if (window.BatteryPulseBridge) window.BatteryPulseBridge.requestCapture();
+    });
+  }
+  const btnImp = document.getElementById("btnEmptyImport");
+  if (btnImp) {
+    btnImp.addEventListener("click", () => {
+      if (window.BatteryPulseBridge) window.BatteryPulseBridge.requestImport();
+    });
+  }
+  const delBtn = document.getElementById("btnDeleteSnap");
+  if (delBtn) {
+    delBtn.addEventListener("click", () => {
+      if (window.BatteryPulseBridge && activeSnapId) {
+        window.BatteryPulseBridge.requestDelete(activeSnapId);
+      }
+    });
+  }
+}
+
+function initDashboard() {
+  const LATEST = VALID[VALID.length - 1];
+  const LATEST_FULL = [...VALID].reverse().find(s => !s.is_sdhms_only && num(s.on_battery_h) >= 1) || LATEST;
+  const NIGHTS = VALID.filter(s => s.overnight && num(s.overnight.avg_ma) > 0);
+  const DAYS = VALID.filter(s => s.daytime && num(s.daytime.hours) >= 0.5 && num(s.daytime.avg_ma) > 0 && s.session_type !== "overnight");
+  const LATEST_NIGHT = NIGHTS.length ? NIGHTS[NIGHTS.length - 1] : null;
+  const LATEST_DAY = DAYS.length ? DAYS[DAYS.length - 1] : null;
+  const BEST_NIGHT = NIGHTS.length ? Math.min(...NIGHTS.map(n => num(n.overnight.avg_ma))) : null;
+
+  const nNight = VALID.filter(s => s.session_type === "overnight").length;
+  const nDay = VALID.filter(s => s.session_type === "daytime").length;
+  const nMix = VALID.filter(s => s.session_type === "mixed").length;
+
+  const kpis = [
+    {
+      lbl: "Overnight Standby",
+      val: LATEST_NIGHT ? `~${Math.round(num(LATEST_NIGHT.overnight.avg_ma))} mA` : "—",
+      sub: LATEST_NIGHT
+        ? `${Math.round(num(LATEST_NIGHT.overnight.deep_sleep_pct))}% sleep · ${shortDate(LATEST_NIGHT.label)}`
+        : "No overnight window yet",
+      cls: LATEST_NIGHT && num(LATEST_NIGHT.overnight.avg_ma) <= 30 ? "good"
+        : (LATEST_NIGHT && num(LATEST_NIGHT.overnight.avg_ma) > 50 ? "warn" : "")
+    },
+    {
+      lbl: "Active Day Usage",
+      val: LATEST_DAY ? `${Math.round(num(LATEST_DAY.daytime.avg_ma))} mA` : "—",
+      sub: LATEST_DAY
+        ? `SOT ${Math.round(num(LATEST_DAY.daytime.screen_on_m))}m · ${num(LATEST_DAY.daytime.screen_off_awk_pct).toFixed(0)}% awk · ${shortDate(LATEST_DAY.label)}`
+        : "No daytime window yet",
+      cls: LATEST_DAY && num(LATEST_DAY.daytime.avg_ma) <= 180 ? "good"
+        : (LATEST_DAY && num(LATEST_DAY.daytime.avg_ma) > 320 ? "warn" : "")
+    },
+    {
+      lbl: "Latest Cycle",
+      val: `${Math.round(num(LATEST_FULL.discharge_mah))} mAh`,
+      sub: `${num(LATEST_FULL.on_battery_h).toFixed(1)}h · SOT ${Math.round(num(LATEST_FULL.screen_on_m))}m · Off ${Math.round(num(LATEST_FULL.off_ma))} mA`,
+      cls: ""
+    },
+    {
+      lbl: "FailedSuspendDelay",
+      val: `${Math.round(num(LATEST_FULL.fsd_min))} min`,
+      sub: `${Math.round(num(LATEST_FULL.cnss_cnt))} Wi-Fi aborts · mcast ${num(LATEST_FULL.mcast_h).toFixed(1)}h`,
+      cls: num(LATEST_FULL.fsd_min) <= 20 ? "good" : "warn"
+    },
+    {
+      lbl: "Snapshots Tracked",
+      val: `${VALID.length}`,
+      sub: VALID.length > 1
+        ? `${shortDate(VALID[0].label)} → ${shortDate(LATEST.label)} · ${nNight}N/${nDay}D/${nMix}M`
+        : `${shortDate(LATEST.label)} · ${LATEST.session_type}`,
+      cls: ""
+    }
+  ];
+  document.getElementById("kpiStrip").innerHTML = kpis.map(k => `
+    <div class="kpi">
+      <div class="kpi-lbl">${esc(k.lbl)}</div>
+      <div class="kpi-val ${esc(k.cls)}">${esc(k.val)}</div>
+      <div class="kpi-sub">${esc(k.sub)}</div>
+    </div>`).join("");
+
+  // Chart 1: Overnight Standby Trend
+  (function drawOvernight() {
+    const svg = document.getElementById("overnightTrendSvg");
+    svg.innerHTML = "";
+    if (!NIGHTS.length) {
+      svg.appendChild(svgEl("text", {x:160, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "Capture an overnight cycle to track sleep drain"));
+      return;
+    }
+    document.getElementById("bestNightBadge").textContent = `Best: ${Math.round(BEST_NIGHT)} mA`;
+    const recentNights = NIGHTS.slice(-10);
+    const W=320, H=175, pL=28, pR=24, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
+    const maxY = Math.max(80, ...recentNights.map(n => num(n.overnight.avg_ma) + 12));
+    for (const yv of [0, 25, 50, 75]) {
+      const y = pT + pH - (yv / maxY) * pH;
+      svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": yv ? "2,3" : "none"}));
+      svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, yv));
+    }
+    const yRec = pT + pH - (30 / maxY) * pH;
+    svg.appendChild(svgEl("line", {x1:pL, y1:yRec, x2:W-pR, y2:yRec, stroke:"var(--ok)", "stroke-dasharray":"4,3", opacity:"0.85"}));
+    svg.appendChild(svgEl("text", {x:W-pR+3, y:yRec+3, fill:"var(--ok)", "font-size":"8.5", "font-family":"var(--mono)"}, "30"));
+
+    const step = pW / recentNights.length;
+    recentNights.forEach((s, i) => {
+      const v = num(s.overnight.avg_ma);
+      const bw = Math.max(10, Math.min(30, step - 8));
+      const x = pL + i * step + (step - bw) / 2;
+      const bh = (v / maxY) * pH;
+      const col = v <= 30 ? "var(--ok)" : (v <= 52 ? "var(--warn)" : "var(--bad)");
+      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:col}));
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:pT+pH-bh-5, "text-anchor":"middle", fill:"var(--fg)", "font-size":"9", "font-family":"var(--mono)", "font-weight":"600", stroke:"var(--card)", "stroke-width":"3", "paint-order":"stroke"}, Math.round(v)));
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8"}, shortDate(s.label)));
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, Math.round(num(s.overnight.deep_sleep_pct)) + "%"));
+    });
+  })();
+
+  // Chart 2 (NEW): Active Day Drain (mA) & SOT
+  (function drawDaytime() {
+    const svg = document.getElementById("daytimeTrendSvg");
+    svg.innerHTML = "";
+    if (!DAYS.length) {
+      svg.appendChild(svgEl("text", {x:160, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "Capture an active daytime cycle to track day drain"));
+      return;
+    }
+    const avgDay = Math.round(DAYS.reduce((a, s) => a + num(s.daytime.avg_ma), 0) / DAYS.length);
+    document.getElementById("avgDayBadge").textContent = `Avg: ${avgDay} mA`;
+    const recentDays = DAYS.slice(-10);
+    const W=320, H=175, pL=30, pR=28, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
+    const maxMa = Math.max(200, ...recentDays.map(s => num(s.daytime.avg_ma) + 40));
+    const maxSot = Math.max(60, ...recentDays.map(s => num(s.daytime.screen_on_m) + 15));
+
+    for (let k = 0; k <= 3; k++) {
+      const yv = Math.round((maxMa / 3) * k);
+      const y = pT + pH - (yv / maxMa) * pH;
+      svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
+      svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"8.5", "font-family":"var(--mono)"}, yv));
+    }
+
+    const step = pW / recentDays.length;
+    const pts = [];
+    const lblNodes = [];
+    recentDays.forEach((s, i) => {
+      const ma = num(s.daytime.avg_ma);
+      const sot = num(s.daytime.screen_on_m);
+      const bw = Math.max(10, Math.min(26, step - 8));
+      const x = pL + i * step + (step - bw) / 2;
+      const bh = (ma / maxMa) * pH;
+      const barCol = ma > 340 ? "var(--warn)" : "var(--c1)";
+      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:barCol, opacity:"0.88"}));
+      const py = pT + pH - (Math.min(maxSot, sot) / maxSot) * pH;
+      pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
+      const barTop = pT + pH - bh;
+      const closeToDot = Math.abs(py - (barTop - 4)) < 14;
+      lblNodes.push({
+        x: x + bw / 2,
+        y: closeToDot ? Math.min(pT + pH - 4, barTop + 11) : barTop - 4,
+        txt: Math.round(ma),
+        inside: closeToDot
+      });
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5"}, shortDate(s.label)));
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, Math.round(sot) + "m"));
+    });
+
+    if (pts.length > 1) {
+      svg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c4)", "stroke-width":"2"}));
+    }
+    pts.forEach(p => {
+      const [cx, cy] = p.split(",");
+      svg.appendChild(svgEl("circle", {cx, cy, r:"2.8", fill:"var(--c4)"}));
+    });
+    lblNodes.forEach(l => {
+      svg.appendChild(svgEl("text", {
+        x:l.x, y:l.y, "text-anchor":"middle",
+        fill: l.inside ? "#ffffff" : "var(--fg)",
+        "font-size":"8", "font-family":"var(--mono)", "font-weight":"600",
+        stroke: l.inside ? "none" : "var(--card)", "stroke-width":"3", "paint-order":"stroke"
+      }, l.txt));
+    });
+    svg.appendChild(svgEl("text", {x:W-pR+3, y:pT+4, fill:"var(--c4)", "font-size":"8", "font-family":"var(--mono)"}, Math.round(maxSot) + "m"));
+    svg.appendChild(svgEl("text", {x:W-pR+3, y:pT+pH+3, fill:"var(--c4)", "font-size":"8", "font-family":"var(--mono)"}, "0m"));
+  })();
+
+  // Chart 3: Wi-Fi Aborts/hr & Off Awake %
+  (function drawWifiTrend() {
+    const fulls = VALID.filter(s => !s.is_sdhms_only && num(s.on_battery_h) >= 1).slice(-12);
+    const svg = document.getElementById("wifiTrendSvg");
+    svg.innerHTML = "";
+    if (!fulls.length) {
+      svg.appendChild(svgEl("text", {x:320, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "Need at least 1h on battery for Wi-Fi trend"));
+      return;
+    }
+    const W=640, H=175, pL=34, pR=32, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
+    const maxC = Math.max(300, ...fulls.map(s => num(s.cnss_per_hr) + 30));
+    for (let k = 0; k <= 3; k++) {
+      const yv = Math.round((maxC / 3) * k);
+      const y = pT + pH - (yv / maxC) * pH;
+      svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
+      svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, yv));
+    }
+    const step = pW / fulls.length;
+    const pts = [];
+    const lblNodes = [];
+    fulls.forEach((s, i) => {
+      const cnss = num(s.cnss_per_hr);
+      const awk = num(s.screen_off_awk_pct);
+      const bw = Math.max(12, Math.min(34, step - 12));
+      const x = pL + i * step + (step - bw) / 2;
+      const bh = (cnss / maxC) * pH;
+      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:"var(--c1)", opacity:"0.85"}));
+      const py = pT + pH - (Math.min(50, awk) / 50) * pH;
+      pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
+      const barTop = pT + pH - bh;
+      const closeToDot = Math.abs(py - (barTop - 4)) < 14;
+      lblNodes.push({
+        x: x + bw / 2,
+        y: closeToDot ? Math.min(pT + pH - 4, barTop + 11) : barTop - 4,
+        txt: Math.round(cnss),
+        inside: closeToDot
+      });
+      const parts = String(s.label || "").trim().split(/\s+/);
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8.5"}, shortDate(s.label)));
+      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, parts[2] || sessionShortTag(s.session_type)));
+    });
+    if (pts.length > 1) {
+      svg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"2"}));
+    }
+    pts.forEach(p => {
+      const [cx, cy] = p.split(",");
+      svg.appendChild(svgEl("circle", {cx, cy, r:"2.8", fill:"var(--c3)"}));
+    });
+    lblNodes.forEach(l => {
+      svg.appendChild(svgEl("text", {
+        x:l.x, y:l.y, "text-anchor":"middle",
+        fill: l.inside ? "#ffffff" : "var(--c1)",
+        "font-size":"8.5", "font-family":"var(--mono)", "font-weight":"600",
+        stroke: l.inside ? "none" : "var(--card)", "stroke-width":"3", "paint-order":"stroke"
+      }, l.txt));
+    });
+    svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "50%"));
+    svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0%"));
+  })();
+
+  renderTrendFilterPills();
+  renderSnapshotTable();
+  renderExplorerFilterPills();
+  renderExplorerPills();
+  renderExplorer(LATEST_FULL.id);
+  renderAppScopePills();
+  renderAppUsageView();
+  renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS);
+}
+
+function buildFilterDefs(list) {
+  return [
+    { key: "all", label: `All (${list.length})` },
+    { key: "overnight", label: `Overnight (${list.filter(s => s.session_type === "overnight").length})` },
+    { key: "daytime", label: `Active Day (${list.filter(s => s.session_type === "daytime").length})` },
+    { key: "mixed", label: `Mixed (${list.filter(s => s.session_type === "mixed").length})` }
+  ];
+}
+
+function filterByType(list, filterKey) {
+  if (filterKey === "all") return list;
+  return list.filter(s => s.session_type === filterKey);
+}
+
+function renderTrendFilterPills() {
+  const el = document.getElementById("trendFilterPills");
+  el.innerHTML = "";
+  buildFilterDefs(VALID).forEach(f => {
+    const b = document.createElement("button");
+    b.className = "pill" + (trendFilter === f.key ? " active" : "");
+    b.textContent = f.label;
+    b.addEventListener("click", () => {
+      trendFilter = f.key;
+      renderTrendFilterPills();
+      renderSnapshotTable();
+    });
+    el.appendChild(b);
+  });
+}
+
+function renderSnapshotTable() {
+  const tbody = document.querySelector("#snapTable tbody");
+  tbody.innerHTML = "";
+  const filtered = filterByType(VALID, trendFilter);
+  if (!filtered.length) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = '<td colspan="13" class="muted" style="text-align:center;padding:14px">No snapshots match this session filter.</td>';
+    tbody.appendChild(tr);
+    return;
+  }
+  [...filtered].reverse().forEach(s => {
+    const tr = document.createElement("tr");
+    tr.className = "clickable";
+    const durH = num(s.on_battery_h);
+    const mcastH = num(s.mcast_h);
+    let statusBadge = '<span class="badge">mcast ON</span>';
+    if (s.is_sdhms_only) statusBadge = '<span class="badge ok">SDHMS</span>';
+    else if (durH < 1) statusBadge = '<span class="badge">short</span>';
+    else if (s.silent_reboot && mcastH > 1) statusBadge = '<span class="badge warn">reboot</span>';
+    else if (s.silent_reboot) statusBadge = '<span class="badge ok">DROP</span> <span class="badge warn">rb</span>';
+    else if (mcastH <= 1) statusBadge = '<span class="badge ok">DROP</span>';
+
+    const dayStr = s.daytime && num(s.daytime.avg_ma) > 0 ? `${Math.round(num(s.daytime.avg_ma))} mA` : "—";
+    const nightMa = s.overnight ? num(s.overnight.avg_ma) : 0;
+    const nightStr = s.overnight && nightMa > 0 ? `${Math.round(nightMa)} mA` : "—";
+    const nightCls = s.overnight && nightMa > 0 && nightMa <= 30 ? "good" : "";
+
+    tr.innerHTML = `
+      <td><strong>${esc(s.label)}</strong></td>
+      <td>${sessionBadgeHtml(s.session_type)}</td>
+      <td class="num">${durH.toFixed(1)}h</td>
+      <td class="num">${s.is_sdhms_only ? "0m" : Math.round(num(s.screen_on_m)) + "m"}</td>
+      <td class="num">${Math.round(num(s.discharge_mah))}</td>
+      <td class="num">${esc(dayStr)}</td>
+      <td class="num ${esc(nightCls)}">${esc(nightStr)}</td>
+      <td class="num">${Math.round(num(s.off_ma))}</td>
+      <td class="num">${num(s.screen_off_awk_pct).toFixed(1)}%</td>
+      <td class="num">${s.is_sdhms_only ? "0h" : mcastH.toFixed(1) + "h"}</td>
+      <td class="num">${s.is_sdhms_only ? "—" : Math.round(num(s.fsd_min)) + "m"}</td>
+      <td class="num">${s.is_sdhms_only ? "0" : Math.round(num(s.aod_mah))}</td>
+      <td>${statusBadge}</td>`;
+    tr.addEventListener("click", () => {
+      if (explorerFilter !== "all" && s.session_type !== explorerFilter) {
+        explorerFilter = "all";
+        renderExplorerFilterPills();
+        renderExplorerPills();
+      }
+      switchView("explorer");
+      renderExplorer(s.id);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function renderExplorerFilterPills() {
+  const el = document.getElementById("expFilterPills");
+  el.innerHTML = "";
+  buildFilterDefs(VALID).forEach(f => {
+    const b = document.createElement("button");
+    b.className = "pill" + (explorerFilter === f.key ? " active" : "");
+    b.textContent = f.label;
+    b.addEventListener("click", () => {
+      explorerFilter = f.key;
+      renderExplorerFilterPills();
+      renderExplorerPills();
+      const matching = filterByType(VALID, explorerFilter);
+      if (matching.length && !matching.some(x => x.id === activeSnapId)) {
+        renderExplorer(matching[matching.length - 1].id);
+      }
+    });
+    el.appendChild(b);
+  });
+}
+
+function renderExplorerPills() {
+  const pillsEl = document.getElementById("snapPills");
+  pillsEl.innerHTML = "";
+  const filtered = filterByType(VALID, explorerFilter);
+  if (!filtered.length) {
+    pillsEl.innerHTML = '<span class="muted" style="font-size:11.5px">No snapshots in this category.</span>';
+    return;
+  }
+  [...filtered].reverse().forEach(s => {
+    const b = document.createElement("button");
+    b.className = "pill" + (s.id === activeSnapId ? " active" : "");
+    b.dataset.snapId = s.id;
+    b.textContent = `${s.label} [${sessionShortTag(s.session_type)}]`;
+    b.addEventListener("click", () => renderExplorer(s.id));
+    pillsEl.appendChild(b);
+  });
+}
+
+function renderExplorer(id) {
+  const s = VALID.find(x => x.id === id) || VALID[VALID.length - 1];
+  if (!s) return;
+  activeSnapId = s.id;
+  document.querySelectorAll("#snapPills .pill").forEach(p => {
+    p.classList.toggle("active", p.dataset.snapId === s.id);
+  });
+  document.getElementById("expMeta").textContent = `${s.id} · ${s.source || "import"} · ${s.session_type}`;
+  const delBtn = document.getElementById("btnDeleteSnap");
+  if (window.BatteryPulseBridge && delBtn) {
+    delBtn.style.display = "inline-block";
+  }
+
+  const ek = [
+    { lbl: "On Battery", val: `${num(s.on_battery_h).toFixed(1)}h`, sub: `SOT ${Math.round(num(s.screen_on_m))}m (${Math.round(num(s.screen_on_cnt))}x)` },
+    { lbl: "Discharge", val: `${Math.round(num(s.discharge_mah))} mAh`, sub: `avg ${Math.round(num(s.avg_ma))} mA` },
+    { lbl: "Screen-Off", val: `${Math.round(num(s.off_ma))} mA`, sub: `${num(s.screen_off_awk_pct).toFixed(1)}% awake · ${Math.round(num(s.deep_doze_pct))}% deep` },
+    { lbl: "Wi-Fi / FSD", val: `${Math.round(num(s.cnss_cnt))} aborts`, sub: `FSD ${Math.round(num(s.fsd_min))}m · mcast ${num(s.mcast_h).toFixed(1)}h` },
+    { lbl: "Radios & AOD", val: `Mob ${Math.round(num(s.mob_mah))}`, sub: `AOD ${Math.round(num(s.aod_mah))} · BT ${Math.round(num(s.bt_mah))} mAh` }
+  ];
+  document.getElementById("expKpis").innerHTML = ek.map(k => `
+    <div class="kpi" style="background:var(--sec)">
+      <div class="kpi-lbl">${esc(k.lbl)}</div>
+      <div class="kpi-val" style="font-size:14px">${esc(k.val)}</div>
+      <div class="kpi-sub">${esc(k.sub)}</div>
+    </div>`).join("");
+
+  // Overnight vs. Active Day Split Comparison Row
+  const splitEl = document.getElementById("expSplit");
+  if (s.overnight || s.daytime) {
+    splitEl.style.display = "grid";
+    const nightCard = s.overnight && num(s.overnight.avg_ma) > 0
+      ? `<div class="split-card">
+          <div class="split-head">
+            <span class="split-title">Overnight Standby</span>
+            <span class="badge night">${esc(s.overnight.window || "sleep window")}</span>
+          </div>
+          <div class="split-metrics">
+            <span><strong>${num(s.overnight.hours).toFixed(1)}h</strong></span>
+            <span>${Math.round(num(s.overnight.drain_mah) || num(s.overnight.avg_ma) * num(s.overnight.hours))} mAh</span>
+            <span class="${num(s.overnight.avg_ma) <= 30 ? "good" : (num(s.overnight.avg_ma) > 50 ? "warn" : "")}">${Math.round(num(s.overnight.avg_ma))} mA</span>
+            <span>${Math.round(num(s.overnight.deep_sleep_pct))}% deep sleep</span>
+          </div>
+        </div>`
+      : `<div class="split-card">
+          <div class="split-head"><span class="split-title">Overnight Standby</span><span class="badge">none</span></div>
+          <div class="muted" style="font-size:11px">No overnight sleep window captured in this cycle.</div>
+        </div>`;
+
+    const dayCard = s.daytime && num(s.daytime.hours) > 0
+      ? `<div class="split-card">
+          <div class="split-head">
+            <span class="split-title">Active Day (Non-Overnight)</span>
+            <span class="badge day">${esc(s.daytime.window || "daytime")}</span>
+          </div>
+          <div class="split-metrics">
+            <span><strong>${num(s.daytime.hours).toFixed(1)}h</strong></span>
+            <span>${Math.round(num(s.daytime.drain_mah))} mAh</span>
+            <span>${Math.round(num(s.daytime.avg_ma))} mA</span>
+            <span>SOT ${Math.round(num(s.daytime.screen_on_m))}m</span>
+            <span>${num(s.daytime.screen_off_awk_pct).toFixed(1)}% off-awk</span>
+          </div>
+          ${(num(s.daytime.active_mah) > 0 || num(s.daytime.standby_mah) > 0)
+            ? `<div class="bar-meta">Active ${Math.round(num(s.daytime.active_mah))} mAh · Day standby ${Math.round(num(s.daytime.standby_mah))} mAh (${num(s.daytime.screen_off_h).toFixed(1)}h off)</div>`
+            : ""}
+        </div>`
+      : `<div class="split-card">
+          <div class="split-head"><span class="split-title">Active Day (Non-Overnight)</span><span class="badge">none</span></div>
+          <div class="muted" style="font-size:11px">Pure overnight cycle with no separate active daytime window.</div>
+        </div>`;
+
+    splitEl.innerHTML = nightCard + dayCard;
+  } else {
+    splitEl.style.display = "none";
+    splitEl.innerHTML = "";
+  }
+
+  // Hourly Chart
+  const hsvg = document.getElementById("expHourlySvg");
+  hsvg.innerHTML = "";
+  const hrs = Array.isArray(s.hourly) ? s.hourly : [];
+  document.getElementById("expHourlySub").textContent = hrs.length
+    ? `${hrs.length} tracked hours (${s.is_sdhms_only ? "SDHMS overnight buckets" : "batterystats history"})`
+    : "No hourly history available for this snapshot";
+  if (hrs.length) {
+    const W=680, H=190, pL=38, pR=32, pT=18, pB=30, pW=W-pL-pR, pH=H-pT-pB;
+    const posDrains = hrs.map(h => Math.max(0, num(h.drain_mah)));
+    const maxD = Math.max(100, ...posDrains);
+    for (let k = 0; k <= 3; k++) {
+      const yv = Math.round((maxD / 3) * k);
+      const y = pT + pH - (yv / maxD) * pH;
+      hsvg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
+      hsvg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9.5", "font-family":"var(--mono)"}, yv));
+    }
+    const step = pW / hrs.length;
+    const pts = [];
+    hrs.forEach((h, i) => {
+      const rawDr = num(h.drain_mah);
+      const dr = Math.max(0, rawDr);
+      const bw = Math.max(6, Math.min(34, step - 8));
+      const x = pL + i * step + (step - bw) / 2;
+      const bh = (dr / maxD) * pH;
+      const col = rawDr < 0 ? "var(--c4)" : (num(h.scr_on_m) < 1 && num(h.rate_ma) <= 35 ? "var(--ok)" : "var(--c1)");
+      hsvg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2, fill:col, opacity:"0.9"}));
+      if (dr > 0 && step >= 28) {
+        hsvg.appendChild(svgEl("text", {x:x+bw/2, y:pT+pH-bh-4, "text-anchor":"middle", fill:"var(--fg)", "font-size":"9", "font-family":"var(--mono)"}, Math.round(dr)));
+      }
+      const py = pT + pH - (Math.min(100, num(h.off_awk_pct)) / 100) * pH;
+      pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
+      hsvg.appendChild(svgEl("text", {x:x+bw/2, y:H-14, "text-anchor":"middle", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, String(h.hour || "").slice(-2) + "h"));
+      if (step >= 32) {
+        hsvg.appendChild(svgEl("text", {x:x+bw/2, y:H-3, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8", "font-family":"var(--mono)"}, num(h.scr_on_m) > 0 ? Math.round(num(h.scr_on_m)) + "m" : "off"));
+      }
+    });
+    if (pts.length > 1) {
+      hsvg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"1.8"}));
+    }
+    hsvg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "100%"));
+    hsvg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0%"));
+  }
+
+  // Top Power Consumers
+  const sf = s.sf_summary || {};
+  document.getElementById("expSfBadge").textContent = num(sf.uids) ? `SF: ${num(sf.est_mah)} mAh (${Math.round(num(sf.uids))} UIDs)` : "SF inactive";
+  document.getElementById("expAppSub").textContent = s.silent_reboot
+    ? "CPU scaled by ProcCPU/TotCPU to remove soft-reboot inflation · tap app for history"
+    : "Clean cycle · tap any app to view its multi-cycle trend";
+  const appsEl = document.getElementById("expApps");
+  const apps = (s.top_apps || []).slice(0, 12);
+  appsEl.innerHTML = "";
+  if (!apps.length) {
+    appsEl.innerHTML = '<div class="muted" style="font-size:12px">Per-app power reset during charging; overnight totals recovered from SDHMS.</div>';
+  } else {
+    const maxA = Math.max(1, ...apps.map(a => num(a.mah)));
+    apps.forEach(a => {
+      const barPct = Math.min(100, (num(a.mah) / maxA) * 100);
+      const col = a.sf ? "var(--c4)" : (a.uid === "1000" || a.uid === "0" ? "var(--muted)" : "var(--c1)");
+      const detail = [
+        num(a.cpu_mah) ? `CPU ${num(a.cpu_mah).toFixed(1)}` : "",
+        num(a.scr_mah) ? `Scr ${num(a.scr_mah).toFixed(1)}` : "",
+        num(a.mob_mah) ? `Mob ${num(a.mob_mah).toFixed(1)}` : "",
+        num(a.wl_mah) ? `WL ${num(a.wl_mah).toFixed(1)}` : "",
+        num(a.bt_mah) ? `BT ${num(a.bt_mah).toFixed(1)}` : "",
+        num(a.av_mah) ? `A/V ${num(a.av_mah).toFixed(1)}` : "",
+        num(a.net_mb) >= 5 ? `${Math.round(num(a.net_mb))} MB` : ""
+      ].filter(Boolean).slice(0, 4).join(" · ");
+      const shareStr = `${num(a.pct).toFixed(1)}%${num(a.mah_per_hr) > 0 ? ` · ${num(a.mah_per_hr).toFixed(1)} mAh/h` : ""}`;
+      const dispName = String(a.name || "").replace(/\s*\[SF\]\s*$/i, "").trim() || a.name;
+      const row = document.createElement("div");
+      row.className = "bar-row clickable";
+      row.innerHTML = `
+        <div class="bar-head">
+          <div class="bar-title">
+            <span class="bar-name">${esc(dispName)}</span>${a.sf ? '<span class="badge sf">SF</span>' : ""}
+          </div>
+          <span class="bar-val">${num(a.mah).toFixed(1)} mAh</span>
+        </div>
+        <div class="bar-stats">
+          <span>${esc(shareStr)}</span>
+          ${detail ? `<span>${esc(detail)}</span>` : ""}
+        </div>
+        <div class="track"><div class="fill" style="width:${barPct.toFixed(1)}%;background:${col}"></div></div>`;
+      row.addEventListener("click", () => {
+        selectedAppKey = appGroupKey(a);
+        appScope = "all";
+        renderAppScopePills();
+        renderAppUsageView();
+        switchView("apps");
+      });
+      appsEl.appendChild(row);
+    });
+  }
+
+  // Top Wakelocks & Wakeups
+  document.getElementById("expFsdBadge").textContent = `FSD ${Math.round(num(s.fsd_min))}m (${Math.round(num(s.fsd_cnt))}x)`;
+  const wEl = document.getElementById("expWakes");
+  const wakes = (s.top_wakes || []).slice(0, 6);
+  const wls = (s.top_wls || []).slice(0, 6);
+  if (!wakes.length && !wls.length) {
+    wEl.innerHTML = '<div class="muted" style="font-size:12px">Kernel wakeup stats reset at charge; see SDHMS hourly chart above.</div>';
+  } else {
+    let html = '<div style="font-size:11px;font-weight:600;color:var(--muted);margin-bottom:2px">Kernel Wakeups / Aborts</div>';
+    html += wakes.map(w => `<div class="wake-row"><span class="wake-lbl">${esc(w.reason)}</span><span class="wake-val">${Math.round(num(w.count))}x · ${num(w.min).toFixed(1)}m</span></div>`).join("");
+    html += '<div style="font-size:11px;font-weight:600;color:var(--muted);margin:8px 0 2px">App Partial Wakelocks</div>';
+    html += wls.map(w => `<div class="wake-row"><span class="wake-lbl"><strong>${esc(w.app)}</strong> · ${esc(w.tag)}</span><span class="wake-val">${num(w.min).toFixed(1)}m (${Math.round(num(w.count))}x)</span></div>`).join("");
+    wEl.innerHTML = html;
+  }
+}
+
+// VIEW 3: APP USAGE TRACKER
+function getScopedSnapshots(scope) {
+  if (scope === "day") return VALID.filter(s => s.session_type === "daytime" || s.session_type === "mixed");
+  if (scope === "overnight") return VALID.filter(s => s.session_type === "overnight");
+  return VALID;
+}
+
+function renderAppScopePills() {
+  const el = document.getElementById("appScopePills");
+  el.innerHTML = "";
+  const scopes = [
+    { key: "all", label: `All Cycles (${VALID.length})` },
+    { key: "day", label: `Active Day / Mixed (${getScopedSnapshots("day").length})` },
+    { key: "overnight", label: `Overnight Only (${getScopedSnapshots("overnight").length})` }
+  ];
+  scopes.forEach(sc => {
+    const b = document.createElement("button");
+    b.className = "pill" + (appScope === sc.key ? " active" : "");
+    b.textContent = sc.label;
+    b.addEventListener("click", () => {
+      appScope = sc.key;
+      renderAppScopePills();
+      renderAppUsageView();
+    });
+    el.appendChild(b);
+  });
+}
+
+function renderAppUsageView() {
+  const scoped = getScopedSnapshots(appScope);
+  const { list, cyclesWithApps } = aggregateApps(scoped);
+  document.getElementById("appScopeBadge").textContent = `${list.length} apps · ${cyclesWithApps} cycle(s)`;
+
+  const rankEl = document.getElementById("appRankList");
+  rankEl.innerHTML = "";
+
+  if (!list.length) {
+    document.getElementById("appTrendTitle").textContent = "App Usage Trend";
+    document.getElementById("appTrendSub").textContent = "No per-app power records in this cycle scope.";
+    document.getElementById("appDetailKpis").innerHTML = "";
+    const svg = document.getElementById("appTrendSvg");
+    svg.innerHTML = "";
+    svg.appendChild(svgEl("text", {x:340, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "No per-app data available for this filter"));
+    rankEl.innerHTML = '<div class="muted" style="font-size:12px">Capture a full cycle or switch scope to All Cycles to inspect per-app battery usage.</div>';
+    return;
+  }
+
+  let selected = list.find(a => a.key === selectedAppKey);
+  if (!selected) {
+    selected = list[0];
+    selectedAppKey = selected.key;
+  }
+
+  renderSelectedAppTrend(selected);
+
+  const maxTotal = Math.max(1, list[0].totalMah);
+  list.slice(0, 25).forEach((app, idx) => {
+    const pct = Math.min(100, (app.totalMah / maxTotal) * 100);
+    const col = app.sf ? "var(--c4)" : (app.uid === "1000" || app.uid === "0" ? "var(--muted)" : "var(--c1)");
+    const comps = [
+      app.avgCpu ? `CPU ${app.avgCpu}` : "",
+      app.avgScr ? `Scr ${app.avgScr}` : "",
+      app.avgMob ? `Mob ${app.avgMob}` : "",
+      app.avgWl ? `WL ${app.avgWl}` : "",
+      app.avgAv ? `A/V ${app.avgAv}` : "",
+      app.avgBt ? `BT ${app.avgBt}` : ""
+    ].filter(Boolean).slice(0, 5).join(" · ");
+
+    const dispName = String(app.name || "").replace(/\s*\[SF\]\s*$/i, "").trim() || app.name;
+    const row = document.createElement("div");
+    row.className = "bar-row clickable" + (app.key === selected.key ? " active" : "");
+    row.innerHTML = `
+      <div class="bar-head">
+        <div class="bar-title">
+          <span class="mono muted">#${idx + 1}</span>
+          <span class="bar-name">${esc(dispName)}</span>${app.sf ? '<span class="badge sf">SF</span>' : ""}
+        </div>
+        <span class="bar-val">${app.totalMah.toFixed(1)} mAh</span>
+      </div>
+      <div class="bar-stats">
+        <span>avg ${app.avgMah.toFixed(1)} mAh</span>
+        <span>${app.avgMahPerHr.toFixed(1)} mAh/h</span>
+        <span>max ${app.maxMah.toFixed(1)}</span>
+        <span>${app.cycles} ${app.cycles === 1 ? "cycle" : "cycles"}</span>
+      </div>
+      ${comps ? `<div class="bar-meta">${esc(comps)}</div>` : ""}
+      <div class="track"><div class="fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>`;
+    row.addEventListener("click", () => {
+      selectedAppKey = app.key;
+      renderAppUsageView();
+    });
+    rankEl.appendChild(row);
+  });
+}
+
+function renderSelectedAppTrend(app) {
+  const dispName = String(app.name || "").replace(/\s*\[SF\]\s*$/i, "").trim() || app.name;
+  document.getElementById("appTrendTitle").textContent = `${dispName}${app.sf ? " (Secure Folder)" : ""} — Usage Trend`;
+  document.getElementById("appTrendSub").textContent = app.pkg && app.pkg !== app.name
+    ? `${app.pkg} · appeared in ${app.cycles} cycle(s)`
+    : `Appeared in ${app.cycles} cycle(s)`;
+
+  const dk = [
+    { lbl: "Cumulative Drain", val: `${app.totalMah.toFixed(1)} mAh`, sub: `across ${app.cycles} cycle(s)` },
+    { lbl: "Avg per Cycle", val: `${app.avgMah.toFixed(1)} mAh`, sub: `peak ${app.maxMah.toFixed(1)} mAh` },
+    { lbl: "Avg Drain Rate", val: `${app.avgMahPerHr.toFixed(1)} mAh/h`, sub: "mean active cycle rate" },
+    { lbl: "Top Components", val: app.avgCpu >= app.avgScr && app.avgCpu >= app.avgMob ? `CPU ${app.avgCpu}` : (app.avgScr >= app.avgMob ? `Scr ${app.avgScr}` : `Mob ${app.avgMob}`), sub: `WL ${app.avgWl} · A/V ${app.avgAv} · BT ${app.avgBt}` }
+  ];
+  document.getElementById("appDetailKpis").innerHTML = dk.map(k => `
+    <div class="kpi" style="background:var(--sec)">
+      <div class="kpi-lbl">${esc(k.lbl)}</div>
+      <div class="kpi-val" style="font-size:13.5px">${esc(k.val)}</div>
+      <div class="kpi-sub">${esc(k.sub)}</div>
+    </div>`).join("");
+
+  const svg = document.getElementById("appTrendSvg");
+  svg.innerHTML = "";
+  const hist = app.history.slice(-14);
+  if (!hist.length) {
+    svg.appendChild(svgEl("text", {x:340, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "No history points for this app"));
+    return;
+  }
+
+  const W=680, H=185, pL=38, pR=38, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
+  const maxMah = Math.max(20, ...hist.map(h => num(h.mah) * 1.15));
+  const maxRate = Math.max(5, ...hist.map(h => num(h.mah_per_hr) * 1.2));
+
+  for (let k = 0; k <= 3; k++) {
+    const yv = Math.round((maxMah / 3) * k);
+    const y = pT + pH - (yv / maxMah) * pH;
+    svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
+    svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, yv));
+  }
+
+  const step = pW / hist.length;
+  const col = app.sf ? "var(--c4)" : (app.uid === "1000" || app.uid === "0" ? "var(--muted)" : "var(--c1)");
+  const pts = [];
+  hist.forEach((h, i) => {
+    const bw = Math.max(12, Math.min(36, step - 12));
+    const x = pL + i * step + (step - bw) / 2;
+    const bh = (num(h.mah) / maxMah) * pH;
+    svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:col, opacity:"0.88"}));
+    svg.appendChild(svgEl("text", {
+      x:x+bw/2, y:pT+pH-bh-5, "text-anchor":"middle", fill:"var(--fg)",
+      "font-size":"8.5", "font-family":"var(--mono)", "font-weight":"600",
+      stroke:"var(--card)", "stroke-width":"3", "paint-order":"stroke"
+    }, num(h.mah).toFixed(0)));
+
+    const py = pT + pH - (Math.min(maxRate, num(h.mah_per_hr)) / maxRate) * pH;
+    pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
+
+    svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8.5"}, h.shortLabel));
+    svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, `${sessionShortTag(h.session_type)} · ${num(h.mah_per_hr).toFixed(1)}/h`));
+  });
+
+  if (pts.length > 1) {
+    svg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"2"}));
+  }
+  pts.forEach(p => {
+    const [cx, cy] = p.split(",");
+    svg.appendChild(svgEl("circle", {cx, cy, r:"3", fill:"var(--c3)"}));
+  });
+
+  svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, maxRate.toFixed(0) + "/h"));
+  svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0/h"));
+}
+
+// VIEW 4: AUTOMATED DIAGNOSTICS
+function renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS) {
+  const fEl = document.getElementById("autoFindings");
+  const cards = [];
+
+  // Active Day vs. Overnight Balance Finding
+  if (LATEST_DAY || LATEST_NIGHT) {
+    const dayAgg = aggregateApps(getScopedSnapshots("day")).list;
+    const nightAgg = aggregateApps(getScopedSnapshots("overnight")).list;
+    const topDayApp = dayAgg.length ? dayAgg[0] : null;
+    const topNightApp = nightAgg.length ? nightAgg[0] : null;
+    const dayAvgMa = DAYS.length ? Math.round(DAYS.reduce((a, s) => a + num(s.daytime.avg_ma), 0) / DAYS.length) : null;
+    const nightAvgMa = NIGHTS.length ? Math.round(NIGHTS.reduce((a, s) => a + num(s.overnight.avg_ma), 0) / NIGHTS.length) : null;
+
+    const parts = [];
+    if (dayAvgMa != null) parts.push(`Active day averages ${dayAvgMa} mA across ${DAYS.length} cycle(s)`);
+    if (nightAvgMa != null) parts.push(`overnight standby averages ${nightAvgMa} mA across ${NIGHTS.length} night(s)`);
+    if (topDayApp) parts.push(`Top daytime consumer: ${topDayApp.name} (${topDayApp.avgMah.toFixed(1)} mAh/cycle, ${topDayApp.avgMahPerHr.toFixed(1)} mAh/h)`);
+    if (topNightApp) parts.push(`Top overnight consumer: ${topNightApp.name} (${topNightApp.avgMah.toFixed(1)} mAh/night)`);
+
+    const badgeTxt = `${dayAvgMa != null ? "Day " + dayAvgMa + " mA" : "Day —"} · ${nightAvgMa != null ? "Night " + nightAvgMa + " mA" : "Night —"}`;
+    const cls = (nightAvgMa != null && nightAvgMa <= 35 && (dayAvgMa == null || dayAvgMa <= 260)) ? "ok" : "warn";
+    cards.push({
+      cls,
+      title: "Active Day vs. Overnight Balance",
+      badge: badgeTxt,
+      body: parts.join(". ") + "."
+    });
+  }
+
+  if (LATEST_NIGHT) {
+    const v = Math.round(num(LATEST_NIGHT.overnight.avg_ma));
+    const ds = Math.round(num(LATEST_NIGHT.overnight.deep_sleep_pct));
+    const cls = v <= 30 ? "ok" : (v <= 50 ? "warn" : "bad");
+    cards.push({
+      cls,
+      title: `Overnight Standby (${LATEST_NIGHT.label})`,
+      badge: `${v} mA · ${ds}% sleep`,
+      body: v <= 30
+        ? `Excellent overnight sleep rate (${v} mA, under the 30 mA flagship target). Deep sleep held at ${ds}%.`
+        : `Overnight drain was ${v} mA (${ds}% deep sleep). Check AOD, multicast locks, or background sync wakelocks in the Explorer tab.`
+    });
+  }
+
+  if (num(LATEST_FULL.mcast_h) > 0.5 && num(LATEST_FULL.on_battery_h) > 1 && num(LATEST_FULL.mcast_h) / num(LATEST_FULL.on_battery_h) > 0.4) {
+    cards.push({
+      cls: "bad",
+      title: "High Wi-Fi Multicast Lock Time",
+      badge: `${num(LATEST_FULL.mcast_h).toFixed(1)}h / ${num(LATEST_FULL.on_battery_h).toFixed(1)}h`,
+      body: "An app or service (e.g. Wireless Debugging, KDE Connect, Cast/mDNS discovery) held a Wi-Fi multicast lock, preventing APF from dropping LAN mDNS/broadcast packets in hardware."
+    });
+  } else {
+    cards.push({
+      cls: "ok",
+      title: "Wi-Fi Multicast Filtering Healthy",
+      badge: `mcast ${num(LATEST_FULL.mcast_h).toFixed(1)}h`,
+      body: "Multicast locks were minimal in the latest full cycle, allowing APF hardware packet filtering to sleep cleanly on busy Wi-Fi networks."
+    });
+  }
+
+  if (num(LATEST_FULL.aod_mah) >= 30) {
+    cards.push({
+      cls: "warn",
+      title: "Always-On Display Impact",
+      badge: `${Math.round(num(LATEST_FULL.aod_mah))} mAh`,
+      body: "Ambient Display / AOD consumed noticeable energy in the latest cycle. Switching to Tap-to-Show typically saves 15–25 mA overnight."
+    });
+  }
+
+  if (LATEST_FULL.silent_reboot) {
+    cards.push({
+      cls: "warn",
+      title: "Soft Reboot Detected (CPU Stats Adjusted)",
+      badge: "ProcCPU scaled",
+      body: "Kernel CPU counters exceeded on-battery duration due to a soft system_server restart. Per-app CPU mAh values in the Explorer are automatically scaled by ProcCPU/TotCPU."
+    });
+  }
+
+  const topWl = (LATEST_FULL.top_wls || [])[0];
+  if (topWl && num(topWl.min) >= 10) {
+    cards.push({
+      cls: "warn",
+      title: `Top Partial Wakelock: ${topWl.app}`,
+      badge: `${num(topWl.min).toFixed(1)}m (${Math.round(num(topWl.count))}x)`,
+      body: `Tag: ${topWl.tag}. If this app does not need instant background wakeups, restrict its background battery usage or switch it to push notifications.`
+    });
+  }
+
+  if (num(LATEST_FULL.mob_mah) >= 150) {
+    cards.push({
+      cls: "warn",
+      title: "Elevated Cellular Modem Drain",
+      badge: `${Math.round(num(LATEST_FULL.mob_mah))} mAh`,
+      body: "Mobile radio was a major power contributor in the latest cycle. Weak indoor LTE/5G signal or dual-SIM IMS registration can multiply cellular drain."
+    });
+  }
+
+  fEl.innerHTML = cards.map(c => `
+    <div class="finding ${esc(c.cls)}">
+      <h3><span>${esc(c.title)}</span><span class="badge ${esc(c.cls)}">${esc(c.badge)}</span></h3>
+      <p>${esc(c.body)}</p>
+    </div>`).join("");
+}
+
+try {
+  bindStaticListeners();
+  VALID = [];
+  (Array.isArray(SNAPSHOTS) ? SNAPSHOTS : []).forEach(s => {
+    if (!s || typeof s !== "object" || typeof s.id !== "string" || !s.id.trim()) return;
+    try {
+      VALID.push(enrichSnapshot(s));
+    } catch (ignored) {
+      // Skip malformed snapshot entry without blanking the dashboard
+    }
+  });
+  rebuildUidPkgMap(VALID);
+
+  if (!VALID.length) {
+    document.getElementById("emptyState").style.display = "block";
+    document.getElementById("tabBar").style.display = "none";
+  } else {
+    document.getElementById("mainContent").style.display = "flex";
+    initDashboard();
+  }
+} catch (err) {
+  renderFatalError(err);
+}
+</script>
+</body>
+</html>

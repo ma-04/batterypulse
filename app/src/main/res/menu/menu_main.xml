@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_import_json"
+        android:title="@string/menu_import_json"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_share_html"
+        android:title="@string/menu_share_html"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_save_html"
+        android:title="@string/menu_save_html"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_export_json"
+        android:title="@string/menu_export_json"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_collector_info"
+        android:title="@string/menu_collector_info"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_clear_all"
+        android:title="Clear All Snapshots"
+        app:showAsAction="never" />
+</menu>

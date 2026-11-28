@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.keys/
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+keystore.properties
+.DS_Store
+seed-snapshots*.json

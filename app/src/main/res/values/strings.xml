@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BatteryPulse</string>
+    <string name="capture_now">Capture Now</string>
+    <string name="capturing">Capturing…</string>
+    <string name="menu_import_json">Import Snapshots (JSON)</string>
+    <string name="menu_share_html">Share HTML Report</string>
+    <string name="menu_save_html">Save HTML Report</string>
+    <string name="menu_export_json">Export Snapshots (JSON)</string>
+    <string name="menu_collector_info">Permissions &amp; Setup</string>
+</resources>
