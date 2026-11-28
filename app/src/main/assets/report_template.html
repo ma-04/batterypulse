@@ -200,6 +200,10 @@
   .legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
   .legend span { display: inline-flex; align-items: center; gap: 4px; }
   .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .hr-readout { font-family: var(--mono); font-size: 11px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hr-readout b { color: var(--fg); font-weight: 600; }
+  .hr-readout .up { color: var(--warn); }
+  .hr-readout .down { color: var(--ok); }
   .empty {
     background: var(--card);
     border: 1px solid var(--border);
@@ -277,15 +281,11 @@
         </div>
         <div class="panel">
           <div class="panel-head">
-            <h2>Active Day Drain (mA) &amp; SOT</h2>
-            <div class="legend">
-              <span><i class="dot" style="background:var(--c1)"></i>Day mA</span>
-              <span><i class="dot" style="background:var(--c4)"></i>SOT min</span>
-              <span class="badge day" id="avgDayBadge">Avg: —</span>
-            </div>
+            <h2>Hourly Drain (mA) by Day</h2>
+            <div class="legend" id="hourlyLegend"></div>
           </div>
-          <div class="sub">Non-overnight average current draw vs. daytime screen-on minutes</div>
-          <svg id="daytimeTrendSvg" viewBox="0 0 320 175" width="100%" height="175"></svg>
+          <div class="sub hr-readout" id="hourlyReadout">—</div>
+          <svg id="daytimeTrendSvg" viewBox="0 0 320 190" width="100%" height="190" style="touch-action:manipulation"></svg>
         </div>
       </div>
 
@@ -930,70 +930,179 @@ function initDashboard() {
     });
   })();
 
-  // Chart 2 (NEW): Active Day Drain (mA) & SOT
-  (function drawDaytime() {
+  // Chart 2: Hourly drain (mA) by clock hour — today bars, yesterday ticks,
+  // earlier days as a range band, aligned screen-on strip, tap to inspect.
+  (function drawHourlyByDay() {
     const svg = document.getElementById("daytimeTrendSvg");
+    const legend = document.getElementById("hourlyLegend");
+    const readout = document.getElementById("hourlyReadout");
     svg.innerHTML = "";
-    if (!DAYS.length) {
-      svg.appendChild(svgEl("text", {x:160, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "Capture an active daytime cycle to track day drain"));
+    legend.innerHTML = "";
+
+    // Merge hourly rows across snapshots; snapshots overlap (each covers since last
+    // charge), so a later snapshot's reading for the same hour wins.
+    const byHour = new Map();
+    VALID.forEach(s => {
+      (Array.isArray(s.hourly) ? s.hourly : []).forEach(h => {
+        const m = String((h && h.hour) || "").match(/(\d{2})-(\d{2})\s+(\d{1,2})\s*$/);
+        if (!m) return;
+        const hh = parseInt(m[3], 10);
+        if (!(hh >= 0 && hh <= 23)) return;
+        const ma = num(h.rate_ma) > 0 ? num(h.rate_ma) : num(h.drain_mah);
+        if (ma <= 0) return;
+        byHour.set(`${m[1]}-${m[2]} ${String(hh).padStart(2, "0")}`,
+          { day: `${m[1]}-${m[2]}`, hh, ma, sot: Math.max(0, num(h.scr_on_m)) });
+      });
+    });
+    if (!byHour.size) {
+      readout.textContent = "";
+      svg.appendChild(svgEl("text", {x:160, y:95, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "No hourly history yet — capture a cycle"));
       return;
     }
-    const avgDay = Math.round(DAYS.reduce((a, s) => a + num(s.daytime.avg_ma), 0) / DAYS.length);
-    document.getElementById("avgDayBadge").textContent = `Avg: ${avgDay} mA`;
-    const recentDays = DAYS.slice(-10);
-    const W=320, H=175, pL=30, pR=28, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
-    const maxMa = Math.max(200, ...recentDays.map(s => num(s.daytime.avg_ma) + 40));
-    const maxSot = Math.max(60, ...recentDays.map(s => num(s.daytime.screen_on_m) + 15));
 
-    for (let k = 0; k <= 3; k++) {
-      const yv = Math.round((maxMa / 3) * k);
-      const y = pT + pH - (yv / maxMa) * pH;
-      svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
-      svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"8.5", "font-family":"var(--mono)"}, yv));
+    // Group by day; order chronologically, handling Dec→Jan year wrap.
+    const days = new Map();
+    byHour.forEach(r => {
+      if (!days.has(r.day)) days.set(r.day, new Array(24).fill(null));
+      days.get(r.day)[r.hh] = r;
+    });
+    const dayKeys = Array.from(days.keys());
+    const lastMonth = Math.max(...dayKeys.map(k => parseInt(k.slice(0, 2), 10)));
+    const ord = k => {
+      const mo = parseInt(k.slice(0, 2), 10);
+      const yr = (lastMonth <= 2 && mo >= 11) ? -1 : 0;
+      return yr * 10000 + mo * 100 + parseInt(k.slice(3), 10);
+    };
+    dayKeys.sort((a, b) => ord(a) - ord(b));
+    const shown = dayKeys.slice(-8);
+    const today = shown[shown.length - 1];
+    const yest = shown.length > 1 ? shown[shown.length - 2] : null;
+    const priors = shown.slice(0, -1);            // baseline: up to 7 previous days
+    const T = days.get(today);
+    const Y = yest ? days.get(yest) : new Array(24).fill(null);
+    const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const fmtDay = k => `${MON[parseInt(k.slice(0, 2), 10) - 1] || k.slice(0, 2)} ${parseInt(k.slice(3), 10)}`;
+
+    // Per-hour range across prior days: IQR with ≥3 samples, else min–max.
+    const quant = (arr, q) => {
+      const pos = (arr.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+      return arr[lo] + (arr[hi] - arr[lo]) * (pos - lo);
+    };
+    const band = new Array(24).fill(null).map((_, hh) => {
+      const v = priors.map(k => days.get(k)[hh]).filter(Boolean).map(r => r.ma).sort((a, b) => a - b);
+      if (v.length < 2) return null;
+      return v.length >= 3 ? { lo: quant(v, 0.25), hi: quant(v, 0.75) } : { lo: v[0], hi: v[v.length - 1] };
+    });
+
+    // Layout
+    const W=320, pL=28, pR=8, pW=W-pL-pR, slotW=pW/24, barW=7.5;
+    const mT=10, mB=134, mH=mB-mT;               // main mA area
+    const sT=140, sB=162, sH=sB-sT;              // SOT strip
+    const xC = hh => pL + (hh + 0.5) * slotW;
+    let peak = 0;
+    T.forEach(r => { if (r && r.ma > peak) peak = r.ma; });
+    Y.forEach(r => { if (r && r.ma > peak) peak = r.ma; });
+    band.forEach(b => { if (b && b.hi > peak) peak = b.hi; });
+    const step = peak > 900 ? 300 : (peak > 450 ? 150 : 100);
+    const maxMa = Math.max(200, Math.ceil(peak / step) * step);
+    const yOf = v => mB - (Math.min(v, maxMa) / maxMa) * mH;
+
+    // Night shading 00–05
+    svg.appendChild(svgEl("rect", {x:pL, y:mT, width:6*slotW, height:mH, fill:"var(--sec)", opacity:"0.45"}));
+    for (let yv = 0; yv <= maxMa; yv += step) {
+      const y = yOf(yv);
+      svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": yv ? "2,3" : "none"}));
+      svg.appendChild(svgEl("text", {x:pL-4, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"8.5", "font-family":"var(--mono)"}, yv));
     }
 
-    const step = pW / recentDays.length;
-    const pts = [];
-    const lblNodes = [];
-    recentDays.forEach((s, i) => {
-      const ma = num(s.daytime.avg_ma);
-      const sot = num(s.daytime.screen_on_m);
-      const bw = Math.max(10, Math.min(26, step - 8));
-      const x = pL + i * step + (step - bw) / 2;
-      const bh = (ma / maxMa) * pH;
-      const barCol = ma > 340 ? "var(--warn)" : "var(--c1)";
-      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:barCol, opacity:"0.88"}));
-      const py = pT + pH - (Math.min(maxSot, sot) / maxSot) * pH;
-      pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
-      const barTop = pT + pH - bh;
-      const closeToDot = Math.abs(py - (barTop - 4)) < 14;
-      lblNodes.push({
-        x: x + bw / 2,
-        y: closeToDot ? Math.min(pT + pH - 4, barTop + 11) : barTop - 4,
-        txt: Math.round(ma),
-        inside: closeToDot
+    // Range band (stepped so each hour reads as its own slot); breaks on gaps.
+    let segTop = [], segBot = [];
+    const flushBand = () => {
+      if (segTop.length) {
+        const d = "M" + segTop.join(" L") + " L" + segBot.reverse().join(" L") + " Z";
+        svg.appendChild(svgEl("path", {d, fill:"var(--muted)", opacity:"0.15", stroke:"none"}));
+      }
+      segTop = []; segBot = [];
+    };
+    band.forEach((b, hh) => {
+      if (!b) { flushBand(); return; }
+      const x0 = (pL + hh * slotW).toFixed(1), x1 = (pL + (hh + 1) * slotW).toFixed(1);
+      segTop.push(`${x0},${yOf(b.hi).toFixed(1)}`, `${x1},${yOf(b.hi).toFixed(1)}`);
+      segBot.push(`${x0},${yOf(b.lo).toFixed(1)}`, `${x1},${yOf(b.lo).toFixed(1)}`);
+    });
+    flushBand();
+
+    // Today bars
+    T.forEach((r, hh) => {
+      if (!r) return;
+      const y = yOf(r.ma);
+      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y, width:barW, height:Math.max(1, mB-y), rx:1.5, fill:"var(--c1)", opacity:"0.92"}));
+    });
+    // Yesterday ticks
+    Y.forEach((r, hh) => {
+      if (!r) return;
+      svg.appendChild(svgEl("rect", {x:xC(hh)-4.5, y:yOf(r.ma)-1, width:9, height:2, rx:1, fill:"var(--c4)", stroke:"var(--card)", "stroke-width":"0.8"}));
+    });
+
+    // SOT strip (today)
+    svg.appendChild(svgEl("text", {x:pL-4, y:sT+sH/2+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, "SOT"));
+    T.forEach((r, hh) => {
+      if (!r) return;
+      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y:sT, width:barW, height:sH, rx:1.5, fill:"var(--sec)", opacity:"0.65"}));
+      const fh = (Math.min(60, r.sot) / 60) * sH;
+      if (fh > 0) svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y:sB-fh, width:barW, height:fh, rx:1.5, fill:"var(--c1)", opacity:"0.55"}));
+    });
+
+    for (let hh = 0; hh < 24; hh += 3) {
+      svg.appendChild(svgEl("text", {x:xC(hh), y:179, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8", "font-family":"var(--mono)"}, String(hh).padStart(2, "0")));
+    }
+
+    // Legend: shape-matched keys
+    const leg = [`<span><i class="dot" style="background:var(--c1)"></i>${esc(fmtDay(today))}</span>`];
+    if (yest) leg.push(`<span><i style="display:inline-block;width:10px;height:2.5px;border-radius:1px;background:var(--c4)"></i>${esc(fmtDay(yest))}</span>`);
+    if (band.some(Boolean)) leg.push(`<span><i class="dot" style="background:var(--muted);opacity:.35"></i>${priors.length}d range</span>`);
+    legend.innerHTML = leg.join("");
+
+    // Readout
+    const sameHrs = T.map((r, hh) => (r && Y[hh]) ? hh : -1).filter(hh => hh >= 0);
+    const avg = arr => arr.length ? Math.round(arr.reduce((a, v) => a + v, 0) / arr.length) : 0;
+    const todayAvg = avg(T.filter(Boolean).map(r => r.ma));
+    const defaultReadout = () => {
+      if (!sameHrs.length) {
+        readout.innerHTML = `Today <b>${todayAvg} mA</b> avg <span style="opacity:.7">· tap an hour</span>`;
+        return;
+      }
+      const tA = avg(sameHrs.map(hh => T[hh].ma)), yA = avg(sameHrs.map(hh => Y[hh].ma));
+      const pct = yA > 0 ? Math.round(((tA - yA) / yA) * 100) : 0;
+      const cls = pct > 0 ? "up" : "down";
+      readout.innerHTML = `Today <b>${tA}</b> vs Yest <b>${yA}</b> mA <span class="${cls}">(${pct > 0 ? "+" : ""}${pct}%)</span> <span style="opacity:.7">· tap an hour</span>`;
+    };
+    const hourReadout = hh => {
+      const r = T[hh], y = Y[hh], b = band[hh];
+      const parts = [`<b>${String(hh).padStart(2, "0")}:00</b>`];
+      parts.push(r ? `<b>${Math.round(r.ma)} mA</b> (${Math.round(r.sot)}m SOT)` : "today —");
+      if (y) parts.push(`Yest ${Math.round(y.ma)}`);
+      if (b) parts.push(`usual ${Math.round(b.lo)}–${Math.round(b.hi)}`);
+      readout.innerHTML = parts.join(" · ");
+    };
+    defaultReadout();
+
+    // Tap-to-inspect hit zones
+    const hl = svgEl("rect", {x:0, y:mT, width:slotW, height:sB-mT, fill:"var(--fg)", opacity:"0", "pointer-events":"none"});
+    svg.appendChild(hl);
+    let selected = -1;
+    for (let hh = 0; hh < 24; hh++) {
+      const z = svgEl("rect", {x:pL + hh * slotW, y:mT, width:slotW, height:sB-mT, fill:"transparent", style:"cursor:pointer"});
+      z.addEventListener("click", () => {
+        if (selected === hh) {
+          selected = -1; hl.setAttribute("opacity", "0"); defaultReadout(); return;
+        }
+        selected = hh;
+        hl.setAttribute("x", String(pL + hh * slotW)); hl.setAttribute("opacity", "0.06");
+        hourReadout(hh);
       });
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5"}, shortDate(s.label)));
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, Math.round(sot) + "m"));
-    });
-
-    if (pts.length > 1) {
-      svg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c4)", "stroke-width":"2"}));
+      svg.appendChild(z);
     }
-    pts.forEach(p => {
-      const [cx, cy] = p.split(",");
-      svg.appendChild(svgEl("circle", {cx, cy, r:"2.8", fill:"var(--c4)"}));
-    });
-    lblNodes.forEach(l => {
-      svg.appendChild(svgEl("text", {
-        x:l.x, y:l.y, "text-anchor":"middle",
-        fill: l.inside ? "#ffffff" : "var(--fg)",
-        "font-size":"8", "font-family":"var(--mono)", "font-weight":"600",
-        stroke: l.inside ? "none" : "var(--card)", "stroke-width":"3", "paint-order":"stroke"
-      }, l.txt));
-    });
-    svg.appendChild(svgEl("text", {x:W-pR+3, y:pT+4, fill:"var(--c4)", "font-size":"8", "font-family":"var(--mono)"}, Math.round(maxSot) + "m"));
-    svg.appendChild(svgEl("text", {x:W-pR+3, y:pT+pH+3, fill:"var(--c4)", "font-size":"8", "font-family":"var(--mono)"}, "0m"));
   })();
 
   // Chart 3: Wi-Fi Aborts/hr & Off Awake %
