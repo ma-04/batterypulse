@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep in step with the CSS variables in assets/report_template.html -->
+    <color name="page">#F2F2F4</color>
+    <color name="card">#FCFCFD</color>
+    <color name="text">#171719</color>
+    <color name="text_muted">#696970</color>
+    <color name="accent">#0A6FE0</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="status_ok">#1E8A3A</color>
+    <color name="status_warn">#A06400</color>
+    <color name="status_bad">#D0342A</color>
+</resources>

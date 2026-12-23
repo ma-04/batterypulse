@@ -42,7 +42,8 @@ public class BatteryStatsParser {
     private static final Pattern HIST_TIME_RESET = Pattern.compile("(?:^|\\s)(?:(0|\\+[0-9dhms]+)\\s+(?:\\(\\d+\\)\\s+)?)?(RESET:)?TIME:\\s*(\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{2}-\\d{2})");
     private static final Pattern START_CLOCK_PAT = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})(?:-(\\d{2})-(\\d{2})-(\\d{2}))?");
     private static final Pattern CHARGE_PAT = Pattern.compile("charge=(" + DIGIT_CHARS + ")");
-    private static final Pattern UID_EST_LINE = Pattern.compile("^  UID (\\S+): (" + NUM_CHARS + ")");
+    private static final Pattern UID_EST_LINE = Pattern.compile("^ {2,4}U(?:ID|id) (\\S+): (" + NUM_CHARS + ")([^\\n]*)");
+    private static final Pattern OLD_RADIO_PAT = Pattern.compile("^ {4}(?:Cell standby: |Uid .*?\\bradio=)(" + NUM_CHARS + ")", Pattern.MULTILINE);
     private static final Pattern UID_BLOCK_SPLIT = Pattern.compile("\\n(?=  (?:u\\d+[as]\\d+|\\d+):\\n)");
     private static final Pattern UID_BLOCK_HEAD = Pattern.compile("^  (u\\d+[as]\\d+|\\d+):\\n");
     private static final Pattern TOT_CPU_PAT = Pattern.compile("    Total cpu time: u=([^\\n]+?) s=([^\\n]+)");
@@ -119,6 +120,16 @@ public class BatteryStatsParser {
         double onDischarge = groupNum(t, "Screen on discharge: ([^\\n]+)");
         double aodMah = groupNum(t, "    ambient_display: ([^\\n]+)");
         double mobMah = groupNum(t, "    mobile_radio: ([^\\n]+)");
+        String powerUse = powerUseSection(t);
+        boolean mobileKnown = powerUse.contains("mobile_radio");
+        if (!mobileKnown) {
+            // Android 11 and older list radio power per app, and the remainder as "Cell standby".
+            Matcher om = OLD_RADIO_PAT.matcher(powerUse);
+            while (om.find()) {
+                mobileKnown = true;
+                mobMah += safeDouble(om.group(1));
+            }
+        }
         double wifiMah = groupNum(t, "WiFi Battery drain: ([^\\n]+)");
         if (wifiMah == 0) {
             wifiMah = groupNum(t, "    wifi: ([^\\n]+)");
@@ -170,6 +181,7 @@ public class BatteryStatsParser {
         JSONArray hourlyRows = new JSONArray();
         JSONObject overnight = null;
         JSONObject daytime = null;
+        UsageTimeline timeline = null;
 
         if (isSdhmsOnly) {
             SdhmsResult res = parseSdhms(raw.sdhmsRecent, mahPerPct);
@@ -189,6 +201,7 @@ public class BatteryStatsParser {
             hourlyRows = res.hourly;
             overnight = res.overnight;
             daytime = res.daytime;
+            timeline = res.timeline;
             if (res.midDischargeReboot) {
                 silentReboot = true;
             }
@@ -211,8 +224,9 @@ public class BatteryStatsParser {
         sfSummary.put("user_mah", 0.0);
         sfSummary.put("sys_mah", 0.0);
 
+        List<JSONObject> allApps = new ArrayList<>();
         if (!isSdhmsOnly) {
-            parseTopApps(context, t, uidMap, labelCache, silentReboot, gcpuDurH, tobH, discharge, topApps, sfSummary);
+            allApps = parseTopApps(context, t, uidMap, labelCache, silentReboot, gcpuDurH, tobH, discharge, topApps, sfSummary);
         }
 
         JSONArray topWls = isSdhmsOnly ? new JSONArray() : parseTopWakelocks(context, t, uidMap, labelCache);
@@ -262,11 +276,52 @@ public class BatteryStatsParser {
         snap.put("overnight", overnight != null ? overnight : JSONObject.NULL);
         snap.put("daytime", daytime != null ? daytime : JSONObject.NULL);
         snap.put("hourly", hourlyRows);
+        if (timeline != null) {
+            snap.put("usage", buildUsage(timeline, allApps, mobMah, mobileKnown, discharge));
+        }
         snap.put("top_apps", topApps);
         snap.put("sf_summary", sfSummary);
         snap.put("top_wls", topWls);
         snap.put("top_wakes", topWakes);
         return snap;
+    }
+
+    /** Per-hour use for the Usage screen, plus the names of the apps that appear in it. */
+    private static JSONObject buildUsage(
+            UsageTimeline timeline,
+            List<JSONObject> allApps,
+            double mobMah,
+            boolean mobileKnown,
+            double discharge
+    ) throws JSONException {
+        List<UsageTimeline.AppPower> powers = new ArrayList<>();
+        Map<String, JSONObject> byUid = new HashMap<>();
+        for (JSONObject a : allApps) {
+            String uid = a.getString("uid");
+            byUid.put(uid, a);
+            powers.add(new UsageTimeline.AppPower(uid, a.optDouble("mah", 0), a.optDouble("mob_mah", 0)));
+        }
+        JSONArray hours = timeline.build(powers, mobMah, discharge);
+
+        JSONObject names = new JSONObject();
+        for (int i = 0; i < hours.length(); i++) {
+            JSONArray rows = hours.getJSONObject(i).getJSONArray("apps");
+            for (int j = 0; j < rows.length(); j++) {
+                String uid = rows.getJSONObject(j).getString("uid");
+                if (names.has(uid)) continue;
+                JSONObject a = byUid.get(uid);
+                JSONObject o = new JSONObject();
+                o.put("name", a.getString("name"));
+                o.put("pkg", a.getString("pkg"));
+                o.put("sf", a.getBoolean("sf"));
+                names.put(uid, o);
+            }
+        }
+        JSONObject usage = new JSONObject();
+        usage.put("mobile_known", mobileKnown);
+        usage.put("apps", names);
+        usage.put("hours", hours);
+        return usage;
     }
 
     public static String extractDeviceSubtitle(Context context, String batteryInfo) {
@@ -484,10 +539,12 @@ public class BatteryStatsParser {
         JSONObject daytime;
         Set<String> overnightKeys = new HashSet<>();
         boolean midDischargeReboot;
+        UsageTimeline timeline;
     }
 
     private static HistoryResult parseHistory(String histText, String startClock, double mahPerPct) throws JSONException {
         HistoryResult out = new HistoryResult();
+        out.timeline = new UsageTimeline(mahPerPct);
         Map<String, HourBucket> map = new TreeMap<>();
         boolean screenOn = false;
         boolean running = true;
@@ -548,6 +605,7 @@ public class BatteryStatsParser {
                 } catch (Exception ignored) {
                 }
                 if (isReset) {
+                    out.timeline.onBreak();
                     if (sawHistoryEvent && !plugged) {
                         out.midDischargeReboot = true;
                     }
@@ -597,12 +655,13 @@ public class BatteryStatsParser {
                     hrKey = hrKeyFmt.format(new Date(eventMs));
                     pct = safeInt(rm.group(2));
                 } else {
-                    if (sawHistoryEvent && !plugged
+                    if (sawHistoryEvent
                             && (line.contains("START") || line.contains("SHUTDOWN") || line.contains("RESET"))) {
                         for (String tok : line.trim().split("\\s+")) {
                             if ("START".equals(tok) || "SHUTDOWN".equals(tok)
                                     || "RESET".equals(tok) || tok.startsWith("RESET:")) {
-                                out.midDischargeReboot = true;
+                                if (!plugged) out.midDischargeReboot = true;
+                                out.timeline.onBreak();
                                 break;
                             }
                         }
@@ -641,9 +700,11 @@ public class BatteryStatsParser {
             if (b.p0 < 0) b.p0 = pct;
             b.p1 = pct;
 
+            int chargeReading = -1;
             Matcher mc = CHARGE_PAT.matcher(line);
             if (mc.find()) {
                 int c = safeInt(mc.group(1));
+                chargeReading = c;
                 if (b.c0 < 0) b.c0 = c;
                 b.c1 = c;
                 prevCharge = c;
@@ -670,6 +731,8 @@ public class BatteryStatsParser {
             }
             if (line.contains("qcom,cnss-kiwi")) b.cnss++;
             if (line.contains("u150") || line.contains("15010")) b.u150++;
+
+            out.timeline.onEvent(Math.round(tt * 1000.0), pct, chargeReading, line);
 
             sawHistoryEvent = true;
             prevT = tt;
@@ -813,7 +876,8 @@ public class BatteryStatsParser {
                 || hr.endsWith(" 04") || hr.endsWith(" 05") || hr.endsWith(" 06");
     }
 
-    private static void parseTopApps(
+    /** Fills {@code outApps} with the top 15 and returns every app, both sorted by power. */
+    private static List<JSONObject> parseTopApps(
             Context context,
             String t,
             Map<Integer, String> uidMap,
@@ -825,20 +889,18 @@ public class BatteryStatsParser {
             JSONArray outApps,
             JSONObject sfSummary
     ) throws JSONException {
-        int estIdx = t.indexOf("Estimated power use (mAh):");
-        if (estIdx == -1) return;
-        int estEnd = t.indexOf("\n\n", estIdx);
-        if (estEnd == -1) estEnd = t.length();
+        String powerUse = powerUseSection(t);
+        if (powerUse.isEmpty()) return new ArrayList<>();
 
         Map<String, Double> estMap = new HashMap<>();
         Map<String, String> estComps = new HashMap<>();
         String curUid = null;
-        for (String line : t.substring(estIdx, estEnd).split("\\r?\\n")) {
+        for (String line : powerUse.split("\\r?\\n")) {
             Matcher m = UID_EST_LINE.matcher(line);
             if (m.find()) {
                 curUid = m.group(1);
                 estMap.put(curUid, safeDouble(m.group(2)));
-                estComps.put(curUid, "");
+                estComps.put(curUid, inlineComponents(m.group(3)));
             } else if (curUid != null && estComps.get(curUid).isEmpty()
                     && line.startsWith("      ") && !line.startsWith("      (")) {
                 estComps.put(curUid, line.trim());
@@ -947,6 +1009,7 @@ public class BatteryStatsParser {
         sfSummary.put("est_mah", round1(sfEst));
         sfSummary.put("user_mah", round1(sfUser));
         sfSummary.put("sys_mah", round1(sfSys));
+        return apps;
     }
 
     private static JSONArray parseTopWakelocks(Context context, String t, Map<Integer, String> uidMap, Map<String, String> labelCache) throws JSONException {
@@ -1063,6 +1126,25 @@ public class BatteryStatsParser {
             }
         }
         return total;
+    }
+
+    private static String powerUseSection(String t) {
+        int start = t.indexOf("Estimated power use (mAh):");
+        if (start == -1) return "";
+        int end = t.indexOf("\n\n", start);
+        return t.substring(start, end == -1 ? t.length() : end);
+    }
+
+    /** Android 14 and older put an app's components on its own line, in brackets. */
+    private static String inlineComponents(String rest) {
+        int smeared = rest.indexOf("Including smearing");
+        if (smeared != -1) rest = rest.substring(0, smeared);
+        int open = rest.indexOf("( ");
+        if (open == -1) return "";
+        return rest.substring(open + 2).trim()
+                .replaceAll("\\bradio=", "mobile_radio=")
+                .replaceAll("\\bwake=", "wakelock=")
+                .replaceAll("\\bbt=", "bluetooth=");
     }
 
     private static double compVal(String comp, String key) {

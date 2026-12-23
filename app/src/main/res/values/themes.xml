@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BatteryPulse" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#58A6FF</item>
-        <item name="colorOnPrimary">#0B0F14</item>
-        <item name="colorSurface">#0D1117</item>
-        <item name="colorOnSurface">#E6EDF3</item>
-        <item name="android:windowBackground">#0D1117</item>
-        <item name="android:statusBarColor">#0D1117</item>
-        <item name="android:navigationBarColor">#0D1117</item>
+    <style name="Theme.BatteryPulse" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
     </style>
 </resources>

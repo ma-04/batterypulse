@@ -6,7 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -148,8 +148,10 @@ public class MainActivity extends AppCompatActivity {
         WindowInsetsControllerCompat insetsController =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (insetsController != null) {
-            insetsController.setAppearanceLightStatusBars(false);
-            insetsController.setAppearanceLightNavigationBars(false);
+            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+            insetsController.setAppearanceLightStatusBars(!night);
+            insetsController.setAppearanceLightNavigationBars(!night);
         }
 
         ioExecutor = BatteryPulseApp.getIoExecutor();
@@ -179,7 +181,7 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView(WebView wv) {
-        wv.setBackgroundColor(Color.parseColor("#0D1117"));
+        wv.setBackgroundColor(getColor(R.color.page));
         WebSettings ws = wv.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(false);
@@ -343,23 +345,23 @@ public class MainActivity extends AppCompatActivity {
         switch (status) {
             case SHIZUKU_READY:
                 tvCollectorStatus.setText("● Collector: Shizuku (read-only dumpsys)");
-                tvCollectorStatus.setTextColor(Color.parseColor("#3FB950"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_ok));
                 tvGrantAction.setText("Info");
                 break;
             case DUMP_READY:
                 tvCollectorStatus.setText("● Collector: ADB DUMP fallback (read-only)");
-                tvCollectorStatus.setTextColor(Color.parseColor("#3FB950"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_ok));
                 tvGrantAction.setText(ShizukuCollector.isShizukuRunning() ? "Enable Shizuku" : "Info");
                 break;
             case SHIZUKU_NEEDS_PERMISSION:
                 tvCollectorStatus.setText("● Shizuku running — tap Grant to authorize");
-                tvCollectorStatus.setTextColor(Color.parseColor("#D29922"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_warn));
                 tvGrantAction.setText("Grant Shizuku");
                 break;
             case SETUP_REQUIRED:
             default:
                 tvCollectorStatus.setText("● Setup needed: start Shizuku or grant DUMP");
-                tvCollectorStatus.setTextColor(Color.parseColor("#F85149"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_bad));
                 tvGrantAction.setText("Setup");
                 break;
         }

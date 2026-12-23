@@ -7,21 +7,50 @@
 <title>BatteryPulse Report</title>
 <style>
   :root {
-    --bg: #0d1117;
-    --card: #141820;
-    --fg: #e6edf3;
-    --muted: #8b949e;
-    --border: #262c36;
-    --sec: #1c222d;
-    --ok: #3fb950;
-    --warn: #d29922;
-    --bad: #f85149;
-    --c1: #58a6ff;
-    --c3: #d29922;
-    --c4: #a371f7;
-    --rad: 10px;
-    --sans: system-ui, -apple-system, Roboto, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: light dark;
+    --bg: #f2f2f4;
+    --card: #fcfcfd;
+    --fg: #171719;
+    --muted: #696970;
+    --border: #e1e1e6;
+    --sec: #ededf1;
+    --ok: #1e8a3a;
+    --warn: #a06400;
+    --bad: #d0342a;
+    --c1: #0a6fe0;
+    --c3: #b86e00;
+    --c4: #7a4fe0;
+    --on-accent: #ffffff;
+    --mobile: #e5467f;
+    --other: #0a84ff;
+    --level: #43a94e;
+    --handle: #f5822a;
+    --handle-text: #b4530a;
+    --rad: 24px;
+    --sans: "One UI Sans", "SamsungOneUI", system-ui, -apple-system, Roboto, sans-serif;
+    --mono: var(--sans);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #17171a;
+      --fg: #fafafa;
+      --muted: #9c9ca3;
+      --border: #2d2d32;
+      --sec: #242428;
+      --ok: #4cc866;
+      --warn: #e0a53a;
+      --bad: #ff6b60;
+      --c1: #5aa2ff;
+      --c3: #e0a53a;
+      --c4: #a98bff;
+      --on-accent: #06101f;
+      --mobile: #eb6aa4;
+      --other: #3e91ff;
+      --level: #5cc46a;
+      --handle: #ff9142;
+      --handle-text: #ff9f5c;
+    }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -30,7 +59,8 @@
     color: var(--fg);
     font-size: 13px;
     line-height: 1.45;
-    padding: 12px;
+    font-variant-numeric: tabular-nums;
+    padding: 10px;
   }
   .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   .topbar {
@@ -42,34 +72,36 @@
   }
   .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
   .brand p { font-size: 11px; color: var(--muted); }
-  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .in-app .brand h1 { display: none; }
+  .tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .tabs::-webkit-scrollbar { display: none; }
   .tab {
-    background: var(--sec);
+    background: transparent;
     color: var(--muted);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 6px 11px;
-    font-size: 12px;
-    font-weight: 600;
+    border: none;
+    border-radius: 999px;
+    padding: 9px 14px;
+    font: 600 14px/1.2 var(--sans);
+    white-space: nowrap;
     cursor: pointer;
   }
-  .tab.active { background: var(--c1); color: #0b0f14; border-color: var(--c1); }
+  .tab.active { background: var(--card); color: var(--fg); }
+  button:focus-visible, select:focus-visible, .hr-row:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
   .kpi {
     background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--rad);
-    padding: 10px 11px;
+    border-radius: 18px;
+    padding: 12px 14px;
   }
+  .panel .kpi { background: var(--sec); }
   .kpi-lbl { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
   .kpi-val { font-size: 15px; font-weight: 700; font-family: var(--mono); }
   .kpi-sub { font-size: 10px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
   .panel {
     background: var(--card);
-    border: 1px solid var(--border);
     border-radius: var(--rad);
-    padding: 14px;
+    padding: 18px;
   }
   .panel-head {
     display: flex;
@@ -79,7 +111,7 @@
     flex-wrap: wrap;
     margin-bottom: 4px;
   }
-  .panel-head h2 { font-size: 13px; font-weight: 600; }
+  .panel-head h2 { font-size: 15px; font-weight: 600; }
   .sub { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
   .mono { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
   .good { color: var(--ok); }
@@ -130,14 +162,14 @@
   .bar-row.clickable {
     cursor: pointer;
     padding: 10px 12px;
-    border-radius: 9px;
-    background: rgba(28, 34, 45, 0.45);
-    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--sec);
+    border: 1px solid transparent;
     transition: border-color 0.12s ease, background 0.12s ease;
   }
   .bar-row.clickable:hover { background: var(--sec); }
   .bar-row.clickable.active {
-    background: rgba(88, 166, 255, 0.10);
+    background: color-mix(in srgb, var(--c1) 12%, transparent);
     border-color: var(--c1);
   }
   .bar-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
@@ -157,7 +189,7 @@
   .wake-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 11.5px; min-width: 0; }
   .wake-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wake-val { font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
-  .track { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+  .track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
   .fill { height: 100%; border-radius: 3px; }
   .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
   .pill {
@@ -170,14 +202,14 @@
     font-family: var(--mono);
     cursor: pointer;
   }
-  .pill.active { background: var(--c1); color: #0b0f14; border-color: var(--c1); font-weight: 600; }
+  .pill.active { background: var(--c1); color: var(--on-accent); border-color: var(--c1); font-weight: 600; }
   .view { display: none; flex-direction: column; gap: 12px; }
   .view.active { display: flex; }
   .split-card {
     background: var(--sec);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
+    border-radius: 16px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -189,7 +221,7 @@
     border-left: 3px solid var(--c1);
     padding: 8px 12px;
     background: var(--sec);
-    border-radius: 0 7px 7px 0;
+    border-radius: 0 14px 14px 0;
     margin-bottom: 8px;
   }
   .finding.ok { border-left-color: var(--ok); }
@@ -206,7 +238,6 @@
   .hr-readout .down { color: var(--ok); }
   .empty {
     background: var(--card);
-    border: 1px solid var(--border);
     border-radius: var(--rad);
     padding: 28px 18px;
     text-align: center;
@@ -216,10 +247,10 @@
   .btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
   .btn {
     background: var(--c1);
-    color: #0b0f14;
+    color: var(--on-accent);
     border: none;
-    border-radius: 8px;
-    padding: 8px 14px;
+    border-radius: 999px;
+    padding: 11px 18px;
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
@@ -234,6 +265,75 @@
     font-size: 10.5px;
     cursor: pointer;
   }
+
+  /* Usage */
+  #view-usage { gap: 0; }
+  .u-card { background: var(--card); border-radius: 26px; padding: 20px 18px; }
+  .u-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 58px; }
+  .u-top h2 { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
+  .u-top p { font-size: 14px; color: var(--muted); }
+  .u-top h2 + p { margin-top: 4px; }
+  .u-reset {
+    flex-shrink: 0;
+    border: none;
+    border-radius: 999px;
+    padding: 9px 14px;
+    background: var(--sec);
+    color: var(--fg);
+    font: 600 13px/1.2 var(--sans);
+    cursor: pointer;
+  }
+  .u-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 18px; }
+  .u-split dt { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+  .u-split dt i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .u-split dd { font-size: 19px; font-weight: 600; margin-left: 17px; }
+  .u-split dd.none { font-size: 14px; font-weight: 400; line-height: 27px; color: var(--muted); }
+  #usageSvg { display: block; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: pointer; }
+  #usageSvg text { font-family: var(--sans); font-size: 12px; fill: var(--muted); }
+  #usageSvg text.edge { fill: var(--handle-text); font-weight: 600; }
+  #usageSvg .grip { cursor: ew-resize; outline: none; }
+  #usageSvg .grip:focus-visible { stroke: var(--fg); stroke-width: 2; }
+  .u-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 20px 18px 10px; }
+  .u-head h3 { font-size: 14px; font-weight: 700; color: var(--muted); }
+  .u-head h3 span { font-weight: 400; }
+  .u-head select {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    padding: 6px 18px 6px 6px;
+    font: 400 14px/1.2 var(--sans);
+    color: var(--muted);
+    background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 7px) 55% / 5px 5px no-repeat,
+                linear-gradient(-45deg, transparent 50%, var(--muted) 50%) calc(100% - 2px) 55% / 5px 5px no-repeat;
+    cursor: pointer;
+  }
+  .u-head select option { background: var(--card); color: var(--fg); }
+  .u-list { padding: 4px 18px; }
+  .u-row { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--border); }
+  .u-row:last-child { border-bottom: none; }
+  .u-icon { width: 42px; height: 42px; flex-shrink: 0; }
+  .u-icon.sm { width: 34px; height: 34px; }
+  .u-icon.tile { display: grid; place-items: center; border-radius: 36%; background: var(--sec); color: var(--muted); font-weight: 700; font-size: 17px; }
+  .u-icon.sm.tile { font-size: 14px; }
+  .u-body { flex: 1; min-width: 0; }
+  .u-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .u-name { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .u-pct { font-size: 15px; color: var(--muted); flex-shrink: 0; }
+  .u-bar { display: flex; gap: 2px; height: 5px; margin-top: 6px; border-radius: 3px; background: var(--sec); overflow: hidden; }
+  .u-bar i { display: block; height: 100%; border-radius: 3px; }
+  .u-note { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .u-more { display: block; width: 100%; border: none; background: transparent; color: var(--c1); font: 600 14px/1.2 var(--sans); padding: 15px 0; cursor: pointer; }
+  .hr-row { width: 100%; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--fg); font-family: var(--sans); text-align: left; cursor: pointer; }
+  .hr-row.on .hr-time { color: var(--handle-text); }
+  .hr-time { width: 54px; flex-shrink: 0; font-size: 14px; font-weight: 600; }
+  .hr-row .u-pct { color: var(--fg); font-weight: 600; }
+  .u-foot { font-size: 12.5px; color: var(--muted); padding: 16px 18px 8px; max-width: 70ch; }
+  .u-range { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); padding: 4px 0; }
+  .u-range button { border: none; background: transparent; padding: 13px 0; color: var(--muted); font: 400 15px/1.2 var(--sans); cursor: pointer; }
+  .u-range button span { padding-bottom: 5px; border-bottom: 2px dotted transparent; }
+  .u-range button[aria-pressed="true"] { color: var(--c1); font-weight: 600; }
+  .u-range button[aria-pressed="true"] span { border-bottom-color: var(--c1); }
+  .u-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 26px 0; }
 </style>
 </head>
 <body>
@@ -244,7 +344,8 @@
       <p id="metaLine">__DEVICE_META__ · Generated __GENERATED_AT__</p>
     </div>
     <div class="tabs" id="tabBar">
-      <button class="tab active" data-view="trends">Trends</button>
+      <button class="tab active" data-view="usage">Hourly</button>
+      <button class="tab" data-view="trends">Trends</button>
       <button class="tab" data-view="explorer">Explorer</button>
       <button class="tab" data-view="apps">App Usage</button>
       <button class="tab" data-view="findings">Diagnostics</button>
@@ -266,10 +367,48 @@
   </div>
 
   <div id="mainContent" style="display:none;flex-direction:column;gap:12px">
-    <div class="kpis" id="kpiStrip"></div>
+    <!-- VIEW 0: HOURLY USAGE (default) -->
+    <div class="view active" id="view-usage">
+      <div class="u-card">
+        <div class="u-top">
+          <div aria-live="polite">
+            <h2 id="usageTotal"></h2>
+            <p id="usagePeriod"></p>
+            <p id="usageScreen"></p>
+          </div>
+          <button class="u-reset" id="usageReset" hidden></button>
+        </div>
+        <dl class="u-split">
+          <div><dt><i style="background:var(--mobile)"></i>Mobile data</dt><dd id="usageMobile"></dd></div>
+          <div><dt><i style="background:var(--other)"></i>Other usage</dt><dd id="usageOther"></dd></div>
+        </dl>
+        <svg id="usageSvg" role="group" aria-label="Battery use over time. Tap a bar or drag the handles to choose a period."></svg>
+      </div>
+
+      <div class="u-head">
+        <h3>Most used <span id="usageAppsPeriod"></span></h3>
+        <select id="usageMetric" aria-label="Rank apps by">
+          <option value="all">Battery usage</option>
+          <option value="mob">Mobile data</option>
+          <option value="other">Other usage</option>
+        </select>
+      </div>
+      <div class="u-card u-list" id="usageApps"></div>
+
+      <div class="u-head"><h3 id="usageLogTitle"></h3></div>
+      <div class="u-card u-list" id="usageLog"></div>
+
+      <p class="u-foot">Percentages are of a full battery. Each hour's total is measured. The mobile data and app shares are estimates: Android only reports them per charge, so BatteryPulse spreads them over the hours each app was active. Capture again to add newer hours.</p>
+
+      <div class="u-range" id="usageRange">
+        <button data-range="day"><span>Last 24 hours</span></button>
+        <button data-range="week"><span>Last 7 days</span></button>
+      </div>
+    </div>
 
     <!-- VIEW 1: TRENDS -->
-    <div class="view active" id="view-trends">
+    <div class="view" id="view-trends">
+      <div class="kpis" id="kpiStrip"></div>
       <div class="grid2">
         <div class="panel">
           <div class="panel-head">
@@ -427,6 +566,7 @@
 
 <script nonce="__CSP_NONCE__">
 const SNAPSHOTS = __DATA_JSON__;
+const ICONS = __ICONS_JSON__;
 const ns = "http://www.w3.org/2000/svg";
 
 let VALID = [];
@@ -807,6 +947,7 @@ function aggregateApps(snapshots) {
 function switchView(name) {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === name));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+  if (name === "usage") drawUsageChart();
 }
 
 function bindStaticListeners() {
@@ -1653,6 +1794,495 @@ function renderSelectedAppTrend(app) {
   svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0/h"));
 }
 
+// VIEW 0: HOURLY USAGE
+const HOUR_MS = 3600000;
+const APPS_SHOWN = 8;
+const FALLBACK_CAPACITY_MAH = 3900;
+
+const usage = {
+  hours: new Map(),   // hour start (ms) -> merged hour
+  range: "day",
+  units: [],          // the bars: hours or days
+  from: 0,            // selected units, inclusive
+  to: 0,
+  metric: "all",
+  allApps: false,
+  geom: null
+};
+
+function parseHourKey(key, fallbackYear) {
+  const m = String(key || "").match(/^(?:(\d{4})-)?(\d\d)-(\d\d) (\d\d)$/);
+  if (!m || !(m[1] || fallbackYear)) return null;
+  return new Date(+(m[1] || fallbackYear), +m[2] - 1, +m[3], +m[4]).getTime();
+}
+
+function usageHoursOf(s) {
+  const pct = 100 / (num(s.capacity_mah) || FALLBACK_CAPACITY_MAH);
+  const u = s.usage && typeof s.usage === "object" ? s.usage : null;
+  if (u && Array.isArray(u.hours)) {
+    const names = u.apps && typeof u.apps === "object" ? u.apps : {};
+    return u.hours.map(h => ({
+      t: parseHourKey(h.hour),
+      used: Math.max(0, num(h.used_mah) * pct),
+      mob: u.mobile_known ? Math.max(0, num(h.mob_mah) * pct) : null,
+      levelStart: h.level_start >= 0 ? num(h.level_start) : null,
+      levelEnd: h.level_end >= 0 ? num(h.level_end) : null,
+      plugged: num(h.plugged_m),
+      screen: num(h.screen_on_m),
+      coverage: 1 + num(h.on_battery_m) + num(h.plugged_m),
+      detailed: true,
+      apps: (Array.isArray(h.apps) ? h.apps : []).filter(a => a && typeof a === "object").map(a => {
+        const info = Object.assign({ uid: a.uid }, names[a.uid]);
+        return {
+          key: appGroupKey(info),
+          name: String(info.name || a.uid || "Unknown").replace(/ \[SF\]$/, " (Secure Folder)"),
+          pkg: String(info.pkg || ""),
+          all: num(a.mah) * pct,
+          mob: num(a.mob_mah) * pct
+        };
+      })
+    }));
+  }
+  // Older snapshots and Samsung-only captures have hourly totals but no app or mobile split.
+  const stamp = (s.id + " " + (s.start_clock || "")).match(/(\d{4})-(\d\d)-\d\d/);
+  return (Array.isArray(s.hourly) ? s.hourly : []).map(h => {
+    const month = +(String(h.hour || "").match(/(\d\d)-\d\d \d\d$/) || [])[1];
+    const year = stamp ? +stamp[1] - (month > +stamp[2] ? 1 : 0) : null;
+    const level = String(h.bat_pct || "").match(/^(\d+)→(\d+)%$/);
+    return {
+      t: parseHourKey(h.hour, year),
+      used: Math.max(0, num(h.drain_mah) * pct),
+      mob: null,
+      levelStart: level ? +level[1] : null,
+      levelEnd: level ? +level[2] : null,
+      plugged: num(h.drain_mah) < 0 ? 1 : 0,
+      screen: num(h.scr_on_m),
+      coverage: 0,
+      detailed: false,
+      apps: []
+    };
+  });
+}
+
+function initUsage() {
+  // Captures from one charge cycle overlap; keep the most complete record of each hour.
+  VALID.forEach(s => usageHoursOf(s).forEach(h => {
+    if (h.t == null || !Number.isFinite(h.t)) return;
+    const seen = usage.hours.get(h.t);
+    if (!seen || h.coverage >= seen.coverage) usage.hours.set(h.t, h);
+  }));
+
+  document.getElementById("usageMetric").addEventListener("change", e => {
+    usage.metric = e.target.value;
+    usage.allApps = false;
+    renderUsageLists();
+  });
+  document.getElementById("usageReset").addEventListener("click", () => selectUnits(0, usage.units.length - 1));
+  document.querySelectorAll("#usageRange button").forEach(b =>
+    b.addEventListener("click", () => setUsageRange(b.dataset.range)));
+  document.getElementById("usageLog").addEventListener("click", e => {
+    const row = e.target.closest("[data-unit]");
+    if (!row) return;
+    selectUnits(+row.dataset.unit, +row.dataset.unit);
+    document.getElementById("view-usage").scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+    });
+  });
+  document.getElementById("usageApps").addEventListener("click", e => {
+    if (!e.target.closest(".u-more")) return;
+    usage.allApps = true;
+    renderUsageLists();
+  });
+  bindUsageChart();
+  let width = 0;
+  new ResizeObserver(() => {
+    const w = document.getElementById("usageSvg").clientWidth;
+    if (w && w !== width) {
+      width = w;
+      drawUsageChart();
+    }
+  }).observe(document.getElementById("usageSvg"));
+  setUsageRange("day");
+}
+
+function setUsageRange(range) {
+  usage.range = range;
+  document.querySelectorAll("#usageRange button").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.range === range)));
+  usage.units = [];
+  if (usage.hours.size) {
+    const last = new Date(Math.max(...usage.hours.keys()));
+    const [y, m, d, h] = [last.getFullYear(), last.getMonth(), last.getDate(), last.getHours()];
+    const count = range === "day" ? 24 : 7;
+    for (let i = count - 1; i >= 0; i--) {
+      const start = (range === "day" ? new Date(y, m, d, h - i) : new Date(y, m, d - i)).getTime();
+      const end = range === "day" ? start + HOUR_MS : new Date(y, m, d - i + 1).getTime();
+      const hours = [];
+      for (let t = start; t < end; t += HOUR_MS) if (usage.hours.has(t)) hours.push(usage.hours.get(t));
+      usage.units.push(Object.assign(sumHours(hours), { start, end, hours }));
+    }
+  }
+  selectUnits(0, usage.units.length - 1);
+}
+
+function sumHours(hours) {
+  const out = { used: 0, mob: 0, mobKnown: false, screen: 0, plugged: 0, plain: 0, count: hours.length, apps: [] };
+  const apps = new Map();
+  hours.forEach(h => {
+    out.used += h.used;
+    out.screen += h.screen;
+    out.plugged += h.plugged;
+    if (h.mob != null) {
+      out.mob += h.mob;
+      out.mobKnown = true;
+    }
+    if (!h.detailed) out.plain += h.used;
+    h.apps.forEach(a => {
+      const rec = apps.get(a.key) || { name: a.name, pkg: a.pkg, all: 0, mob: 0 };
+      rec.all += a.all;
+      rec.mob += a.mob;
+      apps.set(a.key, rec);
+    });
+  });
+  out.mob = Math.min(out.mob, out.used);
+  out.apps = [...apps.values()];
+  return out;
+}
+
+const metricOf = (x, metric) => metric === "mob" ? x.mob : metric === "other" ? Math.max(0, x.all - x.mob) : x.all;
+
+function rankApps(sum, metric) {
+  return sum.apps
+    .map(a => ({ app: a, value: metricOf(a, metric) }))
+    .filter(r => r.value >= 0.005)
+    .sort((a, b) => b.value - a.value);
+}
+
+function fmtPct(v) {
+  if (v > 0 && v < 0.05) return "<0.1%";
+  return (v >= 99.95 ? Math.round(v) : v.toFixed(1)) + "%";
+}
+
+function fmtMinutes(m) {
+  const t = Math.round(m);
+  return t >= 60 ? `${Math.floor(t / 60)} h ${t % 60} m` : `${t} m`;
+}
+
+function fmtHour(t) {
+  const s = new Date(t).toLocaleTimeString([], { hour: "numeric" });
+  return /^\d+$/.test(s) ? s + ":00" : s;
+}
+
+const fmtDay = t => new Date(t).toLocaleDateString([], { weekday: "short" });
+const isToday = t => new Date(t).toDateString() === new Date().toDateString();
+
+function fmtPeriod(a, b, withDay) {
+  const first = usage.units[a], last = usage.units[b];
+  if (usage.range === "week") {
+    const name = t => isToday(t) ? "Today" : new Date(t).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+    return a === b ? name(first.start) : `${name(first.start)} to ${name(last.start).replace("Today", "today")}`;
+  }
+  if (!withDay) return `${fmtHour(first.start)} to ${fmtHour(last.end)}`;
+  const sameDay = fmtDay(first.start) === fmtDay(last.end - 1) && last.end - first.start < 24 * HOUR_MS;
+  return `${fmtDay(first.start)} ${fmtHour(first.start)} to ${sameDay ? "" : fmtDay(last.end) + " "}${fmtHour(last.end)}`;
+}
+
+function selectUnits(a, b) {
+  const n = usage.units.length;
+  if (n) {
+    usage.from = Math.max(0, Math.min(a, b));
+    usage.to = Math.min(n - 1, Math.max(a, b));
+  }
+  usage.allApps = false;
+  drawUsageChart();
+  renderUsageSummary();
+  renderUsageLists();
+}
+
+function selectedSum() {
+  return sumHours(usage.units.slice(usage.from, usage.to + 1).flatMap(u => u.hours));
+}
+
+function renderUsageSummary() {
+  const sum = selectedSum();
+  const has = usage.units.length > 0;
+  const narrowed = has && usage.to - usage.from + 1 < usage.units.length;
+  document.getElementById("usageTotal").textContent = has ? `Used ${fmtPct(sum.used)}` : "No hourly data yet";
+  document.getElementById("usagePeriod").textContent = has
+    ? fmtPeriod(usage.from, usage.to, true)
+    : "Use your phone on battery for an hour, then capture again.";
+  document.getElementById("usageScreen").textContent = has ? `Screen on ${fmtMinutes(sum.screen)}` : "";
+  const setSplit = (id, value) => {
+    const el = document.getElementById(id);
+    el.textContent = value == null ? "Not recorded" : fmtPct(value);
+    el.className = value == null ? "none" : "";
+  };
+  setSplit("usageMobile", sum.mobKnown ? sum.mob : null);
+  setSplit("usageOther", sum.mobKnown ? sum.used - sum.mob : (has ? sum.used : null));
+  const reset = document.getElementById("usageReset");
+  reset.hidden = !narrowed;
+  reset.textContent = usage.range === "day" ? "All hours" : "All days";
+}
+
+function iconHtml(app, small) {
+  const cls = "u-icon" + (small ? " sm" : "");
+  const src = app.pkg && Object.prototype.hasOwnProperty.call(ICONS, app.pkg) ? ICONS[app.pkg] : null;
+  if (src) return `<img class="${cls}" src="${esc(src)}" alt="">`;
+  return `<span class="${cls} tile" aria-hidden="true">${esc((app.name.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase())}</span>`;
+}
+
+function renderUsageLists() {
+  const metric = usage.metric;
+  const sum = selectedSum();
+  const has = usage.units.length > 0;
+  const narrowed = usage.to - usage.from + 1 < usage.units.length;
+  document.getElementById("usageAppsPeriod").textContent = !has ? ""
+    : narrowed ? `(${fmtPeriod(usage.from, usage.to, false)})`
+    : usage.range === "day" ? "(last 24 hours)" : "(last 7 days)";
+
+  const ranked = rankApps(sum, metric);
+  const top = ranked.length ? ranked[0].value : 1;
+  const shown = usage.allApps ? ranked : ranked.slice(0, APPS_SHOWN);
+  const seg = (v, color) => v > 0 ? `<i style="width:${(100 * v / top).toFixed(2)}%;background:var(--${color})"></i>` : "";
+  let html = shown.map(({ app, value }) => {
+    const mob = metric === "other" ? 0 : app.mob;
+    const other = metric === "mob" ? 0 : app.all - app.mob;
+    return `<div class="u-row">${iconHtml(app)}<div class="u-body">
+      <div class="u-line"><span class="u-name">${esc(app.name)}</span><span class="u-pct">${fmtPct(value)}</span></div>
+      <div class="u-bar">${seg(mob, "mobile")}${seg(other, "other")}</div>
+      ${metric === "all" && app.mob >= 0.05 ? `<div class="u-note">${fmtPct(app.mob)} from mobile data</div>` : ""}
+    </div></div>`;
+  }).join("");
+
+  if (shown.length < ranked.length) {
+    html += `<button class="u-more">Show all ${ranked.length} apps</button>`;
+  } else if (ranked.length) {
+    // What the hours used beyond the listed apps, so the list adds up to the total above.
+    const appsTotal = sum.apps.reduce((t, a) => t + a.all, 0);
+    const appsMob = sum.apps.reduce((t, a) => t + a.mob, 0);
+    const restMob = Math.max(0, sum.mob - appsMob);
+    const restOther = Math.max(0, sum.used - appsTotal - restMob);
+    const rest = [];
+    if (metric !== "other" && restMob >= 0.05) rest.push(["Mobile network standby", restMob]);
+    if (metric !== "mob" && restOther >= 0.05) rest.push(["System and unassigned", restOther]);
+    html += rest.map(([name, v]) =>
+      `<div class="u-row"><div class="u-body"><div class="u-line"><span class="u-name muted">${name}</span><span class="u-pct">${fmtPct(v)}</span></div></div></div>`).join("");
+  }
+  if (!ranked.length) {
+    const what = metric === "mob" ? "No app used mobile data in this period."
+      : sum.plain > 0 ? "This capture has no app details for these hours. Capture again to see them."
+      : sum.plugged > 0 && sum.used < 0.05 ? "The phone was charging, so no battery use was recorded."
+      : sum.count ? "No app used a measurable amount of battery in this period."
+      : "Nothing was recorded for this period.";
+    html = `<p class="u-empty">${what}</p>`;
+  }
+  document.getElementById("usageApps").innerHTML = html;
+
+  document.getElementById("usageLogTitle").textContent = usage.range === "day" ? "Hour by hour" : "Day by day";
+  const rows = usage.units.map((u, i) => ({ u, i })).filter(x => x.u.count).reverse().map(({ u, i }) => {
+    const best = rankApps(u, metric)[0];
+    const label = usage.range === "day" ? fmtHour(u.start) : (isToday(u.start) ? "Today" : fmtDay(u.start));
+    const total = `${fmtPct(u.used)} used` + (u.mobKnown && u.mob >= 0.05 ? `, ${fmtPct(u.mob)} mobile data` : "");
+    const title = best ? best.app.name : (u.plugged > 0 ? "Charging" : "No app details");
+    return `<button class="u-row hr-row${narrowed && i >= usage.from && i <= usage.to ? " on" : ""}" data-unit="${i}">
+      <span class="hr-time">${esc(label)}</span>${best ? iconHtml(best.app, true) : ""}
+      <span class="u-body"><span class="u-line"><span class="u-name${best ? "" : " muted"}">${esc(title)}</span>${best ? `<span class="u-pct">${fmtPct(best.value)}</span>` : ""}</span>
+      <span class="u-note" style="display:block">${total}</span></span></button>`;
+  });
+  document.getElementById("usageLog").innerHTML = rows.join("") || '<p class="u-empty">Nothing recorded yet.</p>';
+}
+
+function drawUsageChart() {
+  const svg = document.getElementById("usageSvg");
+  const W = svg.clientWidth;
+  const units = usage.units;
+  if (!W) return;
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.edge : null;
+  svg.innerHTML = "";
+  if (!units.length) {
+    svg.setAttribute("height", 0);
+    return;
+  }
+
+  const day = usage.range === "day";
+  const left = 16, right = 42, plotW = W - left - right, slot = plotW / units.length;
+  const levelTop = 24, levelH = day ? 62 : 0;
+  const barsTop = day ? levelTop + levelH + 34 : 24, barsH = 124, base = barsTop + barsH;
+  const H = base + 26;
+  svg.setAttribute("height", H);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const X = i => left + i * slot;
+  const x0 = X(usage.from), x1 = X(usage.to + 1);
+  usage.geom = { left, slot, x0, x1 };
+  const add = (tag, attrs, text) => svg.appendChild(svgEl(tag, attrs, text));
+  const grid = y => add("line", { x1: left, x2: left + plotW, y1: y, y2: y, stroke: "var(--border)" });
+
+  const panels = [[barsTop, barsH]].concat(day ? [[levelTop, levelH]] : []);
+  panels.forEach(([y, height]) => add("rect", { x: x0, y, width: x1 - x0, height, fill: "var(--handle)", opacity: 0.09 }));
+
+  if (day) {
+    const Y = v => levelTop + levelH * (1 - v / 100);
+    add("text", { x: left, y: 13 }, "Battery level");
+    if (units.some(u => u.plugged > 0)) {
+      add("rect", { x: left + plotW - 68, y: 4, width: 10, height: 10, rx: 2, fill: "var(--level)", opacity: 0.35 });
+      add("text", { x: left + plotW, y: 13, "text-anchor": "end" }, "Charging");
+    }
+    units.forEach((u, i) => {
+      if (u.plugged > 0) add("rect", { x: X(i), y: levelTop, width: slot, height: levelH, fill: "var(--level)", opacity: 0.16 });
+    });
+    [100, 0].forEach(v => {
+      grid(Y(v));
+      add("text", { x: left + plotW + 8, y: Y(v) + 4 }, v + "%");
+    });
+    // Join neighbouring hours; leave a gap where nothing was recorded.
+    let run = [];
+    const flush = () => {
+      if (run.length > 1) {
+        const line = run.map(p => p.map(n => n.toFixed(1)).join(",")).join(" L");
+        add("path", { d: `M${line} L${run[run.length - 1][0].toFixed(1)},${Y(0)} L${run[0][0].toFixed(1)},${Y(0)} Z`, fill: "var(--level)", opacity: 0.12 });
+        add("path", { d: "M" + line, fill: "none", stroke: "var(--level)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+      }
+      run = [];
+    };
+    units.forEach((u, i) => {
+      const h = u.hours[0];
+      if (!h || h.levelStart == null) return flush();
+      if (!run.length) run.push([X(i), Y(h.levelStart)]);
+      run.push([X(i + 1), Y(h.levelEnd)]);
+    });
+    flush();
+  }
+
+  const peak = Math.max(...units.map(u => u.used), 0.5);
+  const max = [1, 2, 4, 6, 10, 16, 20, 30, 40, 60, 80, 100, 150, 200, 300].find(v => v >= peak) || Math.ceil(peak);
+  add("text", { x: left, y: barsTop - 11 }, day ? "Used per hour" : "Used per day");
+  [max, max / 2].forEach(v => {
+    const y = base - barsH * v / max;
+    grid(y);
+    add("text", { x: left + plotW + 8, y: y + 4 }, v + "%");
+  });
+  add("line", { x1: left, x2: left + plotW, y1: base, y2: base, stroke: "var(--muted)", opacity: 0.6 });
+
+  const bw = Math.min(24, Math.max(4, slot * 0.62));
+  const bar = (x, y, h, color, round, opacity) => {
+    const q = round ? Math.min(4, bw / 2, h) : 0;
+    add("path", { d: `M${x},${y + h} V${y + q} Q${x},${y} ${x + q},${y} H${x + bw - q} Q${x + bw},${y} ${x + bw},${y + q} V${y + h} Z`, fill: `var(--${color})`, opacity });
+  };
+  units.forEach((u, i) => {
+    const opacity = i >= usage.from && i <= usage.to ? 1 : 0.28;
+    const x = X(i) + (slot - bw) / 2;
+    const total = barsH * u.used / max;
+    if (total < 0.4) return;
+    const mobH = u.mobKnown ? barsH * u.mob / max : 0;
+    const gap = mobH > 1 && total - mobH > 4 ? 2 : 0;
+    if (mobH > 0.4) bar(x, base - mobH, mobH, "mobile", total - mobH < 1, opacity);
+    if (total - mobH >= 1) bar(x, base - total, total - mobH - gap, "other", true, opacity);
+  });
+
+  // Time labels: the selection's own ends win over the regular ticks.
+  const mid = (x0 + x1) / 2;
+  const labels = [];
+  const label = (x, text, edge) => {
+    const half = text.length * 3.6 + 5;
+    const cx = Math.max(half - 4, Math.min(W - half + 4, x));
+    if (labels.some(l => Math.abs(l.cx - cx) < l.half + half)) return;
+    labels.push({ cx, half });
+    add("text", { x: cx, y: H - 7, "text-anchor": "middle", class: edge ? "edge" : "" }, text);
+  };
+  const whole = usage.from === 0 && usage.to === units.length - 1;
+  if (day) {
+    if (!whole) {
+      const a = fmtHour(units[usage.from].start), b = fmtHour(units[usage.to].end);
+      if (x1 - x0 < (a.length + b.length) * 3.6 + 14) {
+        label(mid, `${a} to ${b}`, true);
+      } else {
+        label(x0, a, true);
+        label(x1, b, true);
+      }
+    }
+    for (let i = 0; i <= units.length; i += 6) {
+      label(X(i), fmtHour(i < units.length ? units[i].start : units[i - 1].end), false);
+    }
+  } else {
+    units.forEach((u, i) => add("text", {
+      x: X(i) + slot / 2, y: H - 7, "text-anchor": "middle",
+      class: !whole && i >= usage.from && i <= usage.to ? "edge" : ""
+    }, isToday(u.start) ? "Today" : fmtDay(u.start)));
+  }
+
+  [["from", x0, -1], ["to", x1, 1]].forEach(([edge, x, dir]) => {
+    panels.forEach(([y, height]) => add("line", { x1: x, x2: x, y1: y, y2: y + height, stroke: "var(--handle)", "stroke-width": 1.5 }));
+    const outer = x + dir * 13, top = base - 34;
+    const u = units[usage[edge]];
+    const grip = add("path", {
+      d: `M${x},${base} V${top} L${outer - dir * 5},${top + 5} Q${outer},${top + 7} ${outer},${top + 13} V${base} Z`,
+      fill: "var(--handle)", class: "grip", "data-edge": edge, tabindex: 0, role: "slider",
+      "aria-label": edge === "from" ? "Start of period" : "End of period",
+      "aria-valuemin": 0, "aria-valuemax": units.length - 1, "aria-valuenow": usage[edge],
+      "aria-valuetext": day ? fmtHour(edge === "from" ? u.start : u.end) : fmtDay(u.start)
+    });
+    if (focused === edge) grip.focus({ preventScroll: true });
+  });
+}
+
+function bindUsageChart() {
+  const svg = document.getElementById("usageSvg");
+  let drag = null;
+  const xOf = e => e.clientX - svg.getBoundingClientRect().left;
+  const unitAt = x => Math.max(0, Math.min(usage.units.length - 1, Math.floor((x - usage.geom.left) / usage.geom.slot)));
+
+  svg.addEventListener("pointerdown", e => {
+    if (!usage.geom || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const x = xOf(e);
+    const { x0, x1 } = usage.geom;
+    // Handles are grabbed from outside the selection, and only a little way inside it, so a
+    // one-hour selection can still be widened from either end.
+    const inside = Math.min(10, (x1 - x0) / 3);
+    const edge = x > x0 - 26 && x < x0 + inside ? "from" : x < x1 + 26 && x > x1 - inside ? "to" : null;
+    drag = { edge, startX: x, unit: unitAt(x), moved: false, before: [usage.from, usage.to] };
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const x = xOf(e);
+    if (!drag.moved && Math.abs(x - drag.startX) < 6) return;
+    drag.moved = true;
+    const { left, slot } = usage.geom;
+    let a, b;
+    if (drag.edge === "from") {
+      b = drag.before[1];
+      a = Math.max(0, Math.min(b, Math.round((x - left) / slot)));
+    } else if (drag.edge === "to") {
+      a = drag.before[0];
+      b = Math.max(a, Math.min(usage.units.length - 1, Math.round((x - left) / slot) - 1));
+    } else {
+      a = Math.min(drag.unit, unitAt(x));
+      b = Math.max(drag.unit, unitAt(x));
+    }
+    if (a !== usage.from || b !== usage.to) selectUnits(a, b);
+  });
+  svg.addEventListener("pointerup", () => {
+    if (drag && !drag.moved) {
+      const only = usage.from === drag.unit && usage.to === drag.unit;
+      if (only) selectUnits(0, usage.units.length - 1);
+      else selectUnits(drag.unit, drag.unit);
+    }
+    drag = null;
+  });
+  svg.addEventListener("pointercancel", () => {
+    if (drag && drag.moved) selectUnits(...drag.before);
+    drag = null;
+  });
+  svg.addEventListener("keydown", e => {
+    const edge = e.target.dataset && e.target.dataset.edge;
+    const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+    if (!edge || !step) return;
+    e.preventDefault();
+    if (edge === "from") selectUnits(Math.min(usage.to, usage.from + step), usage.to);
+    else selectUnits(usage.from, Math.max(usage.from, usage.to + step));
+  });
+}
+
 // VIEW 4: AUTOMATED DIAGNOSTICS
 function renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS) {
   const fEl = document.getElementById("autoFindings");
@@ -1758,6 +2388,7 @@ function renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS) 
 }
 
 try {
+  if (window.BatteryPulseBridge) document.body.classList.add("in-app");
   bindStaticListeners();
   VALID = [];
   (Array.isArray(SNAPSHOTS) ? SNAPSHOTS : []).forEach(s => {
@@ -1775,6 +2406,7 @@ try {
     document.getElementById("tabBar").style.display = "none";
   } else {
     document.getElementById("mainContent").style.display = "flex";
+    initUsage();
     initDashboard();
   }
 } catch (err) {

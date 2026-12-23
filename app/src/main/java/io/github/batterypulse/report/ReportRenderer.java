@@ -32,17 +32,24 @@ public class ReportRenderer {
 
         String nowStr = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
         String safeSub = escapeHtml(deviceSubtitle != null ? deviceSubtitle : "Android Device");
-        String safeJson = (snapshots != null ? snapshots : new JSONArray()).toString()
+        JSONArray data = snapshots != null ? snapshots : new JSONArray();
+        String safeJson = scriptSafe(data.toString());
+        String safeIcons = scriptSafe(AppIcons.forSnapshots(context, data).toString());
+        return template
+                .replace("__CSP_NONCE__", cspNonce)
+                .replace("__DEVICE_META__", safeSub)
+                .replace("__GENERATED_AT__", nowStr)
+                .replace("__ICONS_JSON__", safeIcons)
+                .replace("__DATA_JSON__", safeJson);
+    }
+
+    private static String scriptSafe(String json) {
+        return json
                 .replace("<", "\\u003c")
                 .replace(">", "\\u003e")
                 .replace("&", "\\u0026")
                 .replace("\u2028", "\\u2028")
                 .replace("\u2029", "\\u2029");
-        return template
-                .replace("__CSP_NONCE__", cspNonce)
-                .replace("__DEVICE_META__", safeSub)
-                .replace("__GENERATED_AT__", nowStr)
-                .replace("__DATA_JSON__", safeJson);
     }
 
     public static File writeExportHtml(Context context, String html) throws IOException {
