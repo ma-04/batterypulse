@@ -269,6 +269,12 @@ public class SnapshotStore {
                 }
             }
             copy.put("top_wls", wls);
+            JSONObject usage = copy.optJSONObject("usage");
+            if (usage != null) {
+                usage.put("hours", sanitizeObjectArray(usage.opt("hours")));
+            } else {
+                copy.remove("usage");
+            }
             return copy;
         } catch (JSONException e) {
             return null;

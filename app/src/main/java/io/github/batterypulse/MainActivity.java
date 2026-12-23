@@ -6,7 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -47,10 +47,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 
 import io.github.batterypulse.collector.BatteryCollector;
@@ -79,9 +81,11 @@ public class MainActivity extends AppCompatActivity {
     private ProgressBar progressBar;
     private WebView webView;
 
-    private volatile String lastDeviceSubtitle =
+    private static volatile String lastDeviceSubtitle =
             Build.MANUFACTURER + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE;
-    private boolean capturing = false;
+    // Static because the activity can be recreated, for example by a theme change, mid-capture.
+    private static boolean capturing = false;
+    private static WeakReference<MainActivity> current = new WeakReference<>(null);
     private int renderCrashCount = 0;
 
     private final Shizuku.OnRequestPermissionResultListener shizukuPermListener =
@@ -148,8 +152,10 @@ public class MainActivity extends AppCompatActivity {
         WindowInsetsControllerCompat insetsController =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (insetsController != null) {
-            insetsController.setAppearanceLightStatusBars(false);
-            insetsController.setAppearanceLightNavigationBars(false);
+            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+            insetsController.setAppearanceLightStatusBars(!night);
+            insetsController.setAppearanceLightNavigationBars(!night);
         }
 
         ioExecutor = BatteryPulseApp.getIoExecutor();
@@ -173,13 +179,15 @@ public class MainActivity extends AppCompatActivity {
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
         Shizuku.addBinderDeadListener(binderDeadListener);
 
+        current = new WeakReference<>(this);
+        showCapturing();
         updateCollectorStatus();
         refreshReport();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView(WebView wv) {
-        wv.setBackgroundColor(Color.parseColor("#0D1117"));
+        wv.setBackgroundColor(getColor(R.color.page));
         WebSettings ws = wv.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(false);
@@ -343,23 +351,23 @@ public class MainActivity extends AppCompatActivity {
         switch (status) {
             case SHIZUKU_READY:
                 tvCollectorStatus.setText("● Collector: Shizuku (read-only dumpsys)");
-                tvCollectorStatus.setTextColor(Color.parseColor("#3FB950"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_ok));
                 tvGrantAction.setText("Info");
                 break;
             case DUMP_READY:
                 tvCollectorStatus.setText("● Collector: ADB DUMP fallback (read-only)");
-                tvCollectorStatus.setTextColor(Color.parseColor("#3FB950"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_ok));
                 tvGrantAction.setText(ShizukuCollector.isShizukuRunning() ? "Enable Shizuku" : "Info");
                 break;
             case SHIZUKU_NEEDS_PERMISSION:
                 tvCollectorStatus.setText("● Shizuku running — tap Grant to authorize");
-                tvCollectorStatus.setTextColor(Color.parseColor("#D29922"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_warn));
                 tvGrantAction.setText("Grant Shizuku");
                 break;
             case SETUP_REQUIRED:
             default:
                 tvCollectorStatus.setText("● Setup needed: start Shizuku or grant DUMP");
-                tvCollectorStatus.setTextColor(Color.parseColor("#F85149"));
+                tvCollectorStatus.setTextColor(getColor(R.color.status_bad));
                 tvGrantAction.setText("Setup");
                 break;
         }
@@ -433,9 +441,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         capturing = true;
-        btnCapture.setEnabled(false);
-        btnCapture.setText(R.string.capturing);
-        progressBar.setVisibility(View.VISIBLE);
+        showCapturing();
 
         Context appCtx = getApplicationContext();
         ioExecutor.execute(() -> {
@@ -448,29 +454,37 @@ public class MainActivity extends AppCompatActivity {
                 JSONArray all = store.loadAll();
                 checkStoreWarning();
                 String html = ReportRenderer.renderHtml(appCtx, all, subtitle);
-                runOnUiIfAlive(() -> {
-                    capturing = false;
-                    btnCapture.setEnabled(true);
-                    btnCapture.setText(R.string.capture_now);
-                    progressBar.setVisibility(View.GONE);
-                    loadHtmlIntoWebView(html);
+                finishCapture(activity -> {
+                    activity.loadHtmlIntoWebView(html);
                     Toast.makeText(
-                            this,
+                            activity,
                             "Captured via " + raw.source + " (" + snap.optDouble("on_battery_h") + "h · "
                                     + snap.optInt("discharge_mah") + " mAh)",
                             Toast.LENGTH_LONG
                     ).show();
                 });
             } catch (Throwable t) {
-                runOnUiIfAlive(() -> {
-                    capturing = false;
-                    btnCapture.setEnabled(true);
-                    btnCapture.setText(R.string.capture_now);
-                    progressBar.setVisibility(View.GONE);
-                    showError("Capture failed: " + errorMessage(t));
-                });
+                finishCapture(activity -> activity.showError("Capture failed: " + errorMessage(t)));
             }
         });
+    }
+
+    /** Reports the result on whichever activity is showing now, not the one that started it. */
+    private void finishCapture(Consumer<MainActivity> report) {
+        runOnUiThread(() -> {
+            capturing = false;
+            if (!isDestroyed()) showCapturing();
+            MainActivity activity = current.get();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            activity.showCapturing();
+            report.accept(activity);
+        });
+    }
+
+    private void showCapturing() {
+        btnCapture.setEnabled(!capturing);
+        btnCapture.setText(capturing ? R.string.capturing : R.string.capture_now);
+        progressBar.setVisibility(capturing ? View.VISIBLE : View.GONE);
     }
 
     private void refreshReport() {

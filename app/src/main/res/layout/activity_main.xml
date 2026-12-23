@@ -4,17 +4,17 @@
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0D1117"
+    android:background="@color/page"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#141820"
-        android:elevation="2dp"
+        android:background="@color/page"
         app:title="@string/app_name"
-        app:titleTextColor="#E6EDF3">
+        app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
+        app:titleTextColor="@color/text">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCapture"
@@ -30,18 +30,17 @@
             android:paddingEnd="14dp"
             android:text="@string/capture_now"
             android:textAllCaps="false"
-            android:textColor="#0B0F14"
+            android:textColor="@color/on_accent"
             android:textSize="12.5sp"
             android:textStyle="bold"
-            app:backgroundTint="#58A6FF"
-            app:cornerRadius="8dp" />
+            app:backgroundTint="@color/accent"
+            app:cornerRadius="18dp" />
     </com.google.android.material.appbar.MaterialToolbar>
 
     <LinearLayout
         android:id="@+id/statusBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#11161E"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="14dp"
@@ -54,10 +53,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="monospace"
             android:text="Checking collector…"
-            android:textColor="#8B949E"
-            android:textSize="11sp" />
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvGrantAction"
@@ -69,8 +67,8 @@
             android:paddingEnd="4dp"
             android:paddingBottom="2dp"
             android:text="Setup"
-            android:textColor="#58A6FF"
-            android:textSize="11.5sp"
+            android:textColor="@color/accent"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -87,5 +85,5 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#0D1117" />
+        android:background="@color/page" />
 </LinearLayout>

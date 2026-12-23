@@ -15,7 +15,8 @@ An open-source, zero-background, strictly read-only Android battery tracker that
      adb shell pm grant io.github.batterypulse android.permission.PACKAGE_USAGE_STATS
      adb shell appops set io.github.batterypulse GET_USAGE_STATS allow
      ```
-- **Interactive 4-Tab HTML Report + Export/Import:**
+- **Interactive 5-Tab HTML Report + Export/Import:**
+  - **Hourly (default):** Battery use hour by hour with mobile data shown separately from everything else. Tap an hour or drag the handles to pick a period and see its top apps, each with its share of a full battery. Switch between the last 24 hours and the last 7 days. Hourly totals are measured; mobile data and per-app shares are estimated from each app's cycle total and when it was active.
   - **Trends:** Separate **Overnight Standby (mA & deep-sleep %)** and **Active Day (Non-Overnight) Drain & SOT** charts, Wi-Fi `cnss-kiwi` abort rate vs. screen-off awake %, and filterable (`All` / `Overnight` / `Active Day` / `Mixed`) snapshot table.
   - **Explorer:** Side-by-side Overnight vs. Active Day split card, hourly drain breakdown, reboot-adjusted per-app power, Secure Folder attribution, and wakelocks.
   - **App Usage:** Longitudinal per-app battery usage tracker across cycles (`All Cycles` / `Active Day / Mixed` / `Overnight Only`) with interactive per-app trend charts.
