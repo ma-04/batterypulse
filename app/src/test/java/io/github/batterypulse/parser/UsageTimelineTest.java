@@ -446,4 +446,17 @@ public class UsageTimelineTest {
         assertEquals(30, hours.getJSONObject(0).getInt("screen_on_m"));
         assertEquals(30, hours.getJSONObject(1).getInt("screen_on_m"));
     }
+
+    @Test
+    public void routineTimeMarkersLoseNoDrain() throws Exception {
+        // Android 16 writes one whenever its history buffer fills up.
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  12-22 08:00:00.000 090 charge=3600" + FRESH
+                + "  12-22 08:20:00.000 089 charge=3560\n"
+                + "  12-22 08:40:00.000 TIME: 2026-12-22-08-40-00\n"
+                + "  12-22 08:40:00.000 088 charge=3520\n"
+                + "  12-22 09:00:00.000 087 charge=3480\n").getJSONObject("usage").getJSONArray("hours");
+        assertEquals(1, hours.length());
+        assertEquals(120.0, hours.getJSONObject(0).getDouble("used_mah"), 0.01);
+    }
 }

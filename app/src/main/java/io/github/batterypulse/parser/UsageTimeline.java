@@ -165,7 +165,8 @@ class UsageTimeline {
             if (refCharge < 0 || plugged || chargeMah - refCharge > mahPerPct) {
                 settle(0.0);
                 refCharge = chargeMah;
-            } else if (chargeMah < refCharge) {
+            } else if (chargeMah < refCharge && !pending.isEmpty()) {
+                // With no time recorded yet, the drop waits for the next reading instead.
                 settle(refCharge - chargeMah);
                 refCharge = chargeMah;
             }
