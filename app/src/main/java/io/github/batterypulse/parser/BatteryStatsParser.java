@@ -121,12 +121,12 @@ public class BatteryStatsParser {
         double aodMah = groupNum(t, "    ambient_display: ([^\\n]+)");
         double mobMah = groupNum(t, "    mobile_radio: ([^\\n]+)");
         String powerUse = powerUseSection(t);
-        boolean mobileKnown = powerUse.contains("mobile_radio");
-        if (!mobileKnown) {
+        // Android leaves out components that used nothing, so no radio line means zero.
+        boolean mobileKnown = !powerUse.isEmpty();
+        if (!powerUse.contains("mobile_radio")) {
             // Android 11 and older list radio power per app, and the remainder as "Cell standby".
             Matcher om = OLD_RADIO_PAT.matcher(powerUse);
             while (om.find()) {
-                mobileKnown = true;
                 mobMah += safeDouble(om.group(1));
             }
         }
@@ -182,6 +182,7 @@ public class BatteryStatsParser {
         JSONObject overnight = null;
         JSONObject daytime = null;
         UsageTimeline timeline = null;
+        long cycleStartMs = -1L;
 
         if (isSdhmsOnly) {
             SdhmsResult res = parseSdhms(raw.sdhmsRecent, mahPerPct);
@@ -202,6 +203,7 @@ public class BatteryStatsParser {
             overnight = res.overnight;
             daytime = res.daytime;
             timeline = res.timeline;
+            cycleStartMs = res.cycleStartMs;
             if (res.midDischargeReboot) {
                 silentReboot = true;
             }
@@ -277,7 +279,9 @@ public class BatteryStatsParser {
         snap.put("daytime", daytime != null ? daytime : JSONObject.NULL);
         snap.put("hourly", hourlyRows);
         if (timeline != null) {
-            snap.put("usage", buildUsage(timeline, allApps, mobMah, mobileKnown, discharge));
+            JSONObject usage = buildUsage(timeline, allApps, mobMah, mobileKnown, discharge);
+            if (cycleStartMs > 0) usage.put("cycle_start_ms", cycleStartMs);
+            snap.put("usage", usage);
         }
         snap.put("top_apps", topApps);
         snap.put("sf_summary", sfSummary);
@@ -305,7 +309,8 @@ public class BatteryStatsParser {
 
         JSONObject names = new JSONObject();
         for (int i = 0; i < hours.length(); i++) {
-            JSONArray rows = hours.getJSONObject(i).getJSONArray("apps");
+            JSONArray rows = hours.getJSONObject(i).optJSONArray("apps");
+            if (rows == null) continue;
             for (int j = 0; j < rows.length(); j++) {
                 String uid = rows.getJSONObject(j).getString("uid");
                 if (names.has(uid)) continue;
@@ -540,6 +545,7 @@ public class BatteryStatsParser {
         Set<String> overnightKeys = new HashSet<>();
         boolean midDischargeReboot;
         UsageTimeline timeline;
+        long cycleStartMs = -1L;
     }
 
     private static HistoryResult parseHistory(String histText, String startClock, double mahPerPct) throws JSONException {
@@ -573,6 +579,7 @@ public class BatteryStatsParser {
                         Date scDate = resetFmt.parse(scM.group(0));
                         if (scDate != null) {
                             resetEpochMs = scDate.getTime();
+                            out.cycleStartMs = resetEpochMs;
                         }
                     } catch (Exception ignored) {
                     }
@@ -593,7 +600,11 @@ public class BatteryStatsParser {
                     Date rd = resetFmt.parse(timeStr);
                     if (rd != null) {
                         long offsetMs = (offsetTok == null || "0".equals(offsetTok)) ? 0L : parseDurMs(offsetTok);
-                        resetEpochMs = rd.getTime() - offsetMs;
+                        long epochMs = rd.getTime() - offsetMs;
+                        if (!isReset && offsetTok != null && resetEpochMs >= 0L) {
+                            out.timeline.onClockChange(epochMs - resetEpochMs);
+                        }
+                        resetEpochMs = epochMs;
                         if (prevMonth < 0) {
                             Calendar rc = Calendar.getInstance();
                             rc.setTime(rd);
@@ -605,7 +616,7 @@ public class BatteryStatsParser {
                 } catch (Exception ignored) {
                 }
                 if (isReset) {
-                    out.timeline.onBreak();
+                    out.timeline.onReset();
                     if (sawHistoryEvent && !plugged) {
                         out.midDischargeReboot = true;
                     }
@@ -704,7 +715,8 @@ public class BatteryStatsParser {
             Matcher mc = CHARGE_PAT.matcher(line);
             if (mc.find()) {
                 int c = safeInt(mc.group(1));
-                chargeReading = c;
+                // Phones without a charge counter report 0.
+                chargeReading = c > 0 ? c : -1;
                 if (b.c0 < 0) b.c0 = c;
                 b.c1 = c;
                 prevCharge = c;

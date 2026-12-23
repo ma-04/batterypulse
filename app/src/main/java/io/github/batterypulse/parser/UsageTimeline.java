@@ -4,17 +4,14 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -47,7 +44,8 @@ class UsageTimeline {
     private static final long MAX_GAP_MS = 24 * HOUR_MS;
     private static final long MIN_HOUR_MS = 60_000L;
     private static final double MIN_APP_MAH = 0.05;
-    private static final int MAX_APPS_PER_HOUR = 12;
+    private static final int MAX_APPS_PER_HOUR = 15;
+    private static final int MAX_MOBILE_APPS_PER_HOUR = 8;
 
     private static final Pattern UID_EVENT = Pattern.compile(
             "(?:^|\\s)([+-]?)(top|job|sync|longwake|wake_lock)=(u\\d+[as]\\d+|\\d+):(\"[^\"]*\")?");
@@ -78,6 +76,8 @@ class UsageTimeline {
 
     private final double mahPerPct;
     private final TreeMap<Long, Hour> hours = new TreeMap<>();
+    /** Hours from before the last stats reset. The app totals don't cover them. */
+    private final TreeMap<Long, Hour> earlierHours = new TreeMap<>();
     /** Slices waiting for the next charge reading, which says how much they drained. */
     private final List<Slice> pending = new ArrayList<>();
     /** Running jobs, syncs and long wakelocks, mapped to the uid that owns them. */
@@ -94,7 +94,19 @@ class UsageTimeline {
         this.mahPerPct = mahPerPct;
     }
 
-    /** The phone restarted or stats were reset. The next line restates everything. */
+    /** Stats were reset, which starts a new charge cycle. Newer Android keeps the old history. */
+    void onReset() {
+        onBreak();
+        earlierHours.putAll(hours);
+        hours.clear();
+    }
+
+    /** The clock was changed by this much, with no time actually passing. */
+    void onClockChange(long deltaMs) {
+        if (lastMs >= 0) lastMs += deltaMs;
+    }
+
+    /** The phone restarted. The next line restates everything. */
     void onBreak() {
         skipGap();
         background.clear();
@@ -293,13 +305,18 @@ class UsageTimeline {
         }
         double[] networkMob = spread(Math.max(0.0, mobileTotalMah - assignedMob) * coverage, radioMs, used);
 
-        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH", Locale.US);
         JSONArray out = new JSONArray();
+        for (Map.Entry<Long, Hour> e : earlierHours.entrySet()) {
+            if (hours.containsKey(e.getKey()) || isTooShort(e.getValue())) continue;
+            JSONObject o = toJson(e.getKey(), e.getValue());
+            o.put("total_only", true);
+            out.put(o);
+        }
         int i = -1;
         for (Map.Entry<Long, Hour> e : hours.entrySet()) {
             i++;
             Hour h = e.getValue();
-            if (h.onBatteryMs + h.pluggedMs < MIN_HOUR_MS) continue;
+            if (isTooShort(h)) continue;
 
             double modeled = networkMob[i];
             for (int a = 0; a < k; a++) modeled += appMob[a][i] + appOther[a][i];
@@ -320,17 +337,38 @@ class UsageTimeline {
             }
             Collections.sort(rows, (x, y) -> Double.compare(y.optDouble("mah"), x.optDouble("mah")));
 
-            JSONObject o = new JSONObject();
-            o.put("hour", fmt.format(new Date(e.getKey())));
-            o.put("used_mah", round2(used[i]));
+            JSONObject o = toJson(e.getKey(), h);
             o.put("mob_mah", round2(mob));
-            o.put("level_start", h.levelStart);
-            o.put("level_end", h.levelEnd);
-            o.put("on_battery_m", Math.round(h.onBatteryMs / 60000.0));
-            o.put("plugged_m", Math.round(h.pluggedMs / 60000.0));
-            o.put("screen_on_m", Math.round(h.screenOnMs / 60000.0));
-            o.put("apps", new JSONArray(rows.subList(0, Math.min(MAX_APPS_PER_HOUR, rows.size()))));
+            o.put("apps", topRows(rows));
             out.put(o);
+        }
+        return out;
+    }
+
+    private static boolean isTooShort(Hour h) {
+        return h.onBatteryMs + h.pluggedMs < MIN_HOUR_MS;
+    }
+
+    private static JSONObject toJson(long startMs, Hour h) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("t", startMs);
+        o.put("used_mah", round2(h.usedMah));
+        o.put("level_start", h.levelStart);
+        o.put("level_end", h.levelEnd);
+        o.put("on_battery_m", Math.round(h.onBatteryMs / 60000.0));
+        o.put("plugged_m", Math.round(h.pluggedMs / 60000.0));
+        o.put("screen_on_m", Math.round(h.screenOnMs / 60000.0));
+        return o;
+    }
+
+    /** The biggest users overall, plus the biggest mobile data users that would miss the cut. */
+    private static JSONArray topRows(List<JSONObject> sorted) {
+        int cut = Math.min(MAX_APPS_PER_HOUR, sorted.size());
+        List<JSONObject> rest = new ArrayList<>(sorted.subList(cut, sorted.size()));
+        Collections.sort(rest, (x, y) -> Double.compare(y.optDouble("mob_mah"), x.optDouble("mob_mah")));
+        JSONArray out = new JSONArray(sorted.subList(0, cut));
+        for (JSONObject row : rest.subList(0, Math.min(MAX_MOBILE_APPS_PER_HOUR, rest.size()))) {
+            if (row.optDouble("mob_mah") > 0) out.put(row);
         }
         return out;
     }
@@ -355,12 +393,8 @@ class UsageTimeline {
     /** Start of the local clock hour, which isn't a whole UTC hour in every time zone. */
     private long hourStart(long ms) {
         if (ms >= cachedHourStart && ms - cachedHourStart < HOUR_MS) return cachedHourStart;
-        Calendar c = Calendar.getInstance();
-        c.setTimeInMillis(ms);
-        c.set(Calendar.MINUTE, 0);
-        c.set(Calendar.SECOND, 0);
-        c.set(Calendar.MILLISECOND, 0);
-        cachedHourStart = c.getTimeInMillis();
+        long offset = TimeZone.getDefault().getOffset(ms);
+        cachedHourStart = Math.floorDiv(ms + offset, HOUR_MS) * HOUR_MS - offset;
         return cachedHourStart;
     }
 

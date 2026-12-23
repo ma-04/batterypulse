@@ -23,6 +23,7 @@
     --on-accent: #ffffff;
     --mobile: #e5467f;
     --other: #0a84ff;
+    --unsplit: #a3a3ac;
     --level: #43a94e;
     --handle: #f5822a;
     --handle-text: #b4530a;
@@ -47,6 +48,7 @@
       --on-accent: #06101f;
       --mobile: #eb6aa4;
       --other: #3e91ff;
+      --unsplit: #6f6f78;
       --level: #5cc46a;
       --handle: #ff9142;
       --handle-text: #ff9f5c;
@@ -284,6 +286,7 @@
     cursor: pointer;
   }
   .u-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 18px; }
+  .u-split .wide { grid-column: 1 / -1; }
   .u-split dt { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
   .u-split dt i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
   .u-split dd { font-size: 19px; font-weight: 600; margin-left: 17px; }
@@ -381,6 +384,7 @@
         <dl class="u-split">
           <div><dt><i style="background:var(--mobile)"></i>Mobile data</dt><dd id="usageMobile"></dd></div>
           <div><dt><i style="background:var(--other)"></i>Other usage</dt><dd id="usageOther"></dd></div>
+          <div class="wide" id="usageUnsplitRow" hidden><dt><i style="background:var(--unsplit)"></i>No mobile data details</dt><dd id="usageUnsplit"></dd></div>
         </dl>
         <svg id="usageSvg" role="group" aria-label="Battery use over time. Tap a bar or drag the handles to choose a period."></svg>
       </div>
@@ -586,7 +590,7 @@ function esc(v) {
 }
 
 function num(v) {
-  const n = Number(v);
+  const n = v && typeof v === "object" ? NaN : Number(v);
   return Number.isFinite(n) ? n : 0;
 }
 
@@ -1796,22 +1800,27 @@ function renderSelectedAppTrend(app) {
 
 // VIEW 0: HOURLY USAGE
 const HOUR_MS = 3600000;
+const DAY_MS = 24 * HOUR_MS;
 const APPS_SHOWN = 8;
 const FALLBACK_CAPACITY_MAH = 3900;
 
 const usage = {
-  hours: new Map(),   // hour start (ms) -> merged hour
+  hours: [],          // merged hours, oldest first
   range: "day",
   units: [],          // the bars: hours or days
   from: 0,            // selected units, inclusive
   to: 0,
   metric: "all",
   allApps: false,
+  old: false,         // the newest hour isn't recent
   geom: null
 };
 
+// Imported files can hold anything, including objects that can't be turned into text.
+const plainText = v => typeof v === "string" || typeof v === "number" ? String(v) : "";
+
 function parseHourKey(key, fallbackYear) {
-  const m = String(key || "").match(/^(?:(\d{4})-)?(\d\d)-(\d\d) (\d\d)$/);
+  const m = plainText(key).match(/^(?:(\d{4})-)?(\d\d)-(\d\d) (\d\d)$/);
   if (!m || !(m[1] || fallbackYear)) return null;
   return new Date(+(m[1] || fallbackYear), +m[2] - 1, +m[3], +m[4]).getTime();
 }
@@ -1822,21 +1831,23 @@ function usageHoursOf(s) {
   if (u && Array.isArray(u.hours)) {
     const names = u.apps && typeof u.apps === "object" ? u.apps : {};
     return u.hours.map(h => ({
-      t: parseHourKey(h.hour),
+      t: num(h.t) || null,
       used: Math.max(0, num(h.used_mah) * pct),
-      mob: u.mobile_known ? Math.max(0, num(h.mob_mah) * pct) : null,
-      levelStart: h.level_start >= 0 ? num(h.level_start) : null,
-      levelEnd: h.level_end >= 0 ? num(h.level_end) : null,
+      mob: u.mobile_known && !h.total_only ? Math.max(0, num(h.mob_mah) * pct) : null,
+      levelStart: Number.isFinite(h.level_start) && h.level_start >= 0 ? h.level_start : null,
+      levelEnd: Number.isFinite(h.level_end) && h.level_end >= 0 ? h.level_end : null,
       plugged: num(h.plugged_m),
       screen: num(h.screen_on_m),
       coverage: 1 + num(h.on_battery_m) + num(h.plugged_m),
-      detailed: true,
+      detailed: !h.total_only,
       apps: (Array.isArray(h.apps) ? h.apps : []).filter(a => a && typeof a === "object").map(a => {
-        const info = Object.assign({ uid: a.uid }, names[a.uid]);
+        const uid = plainText(a.uid);
+        const named = names[uid] || {};
+        const info = { uid, name: plainText(named.name), pkg: plainText(named.pkg), sf: !!named.sf };
         return {
           key: appGroupKey(info),
-          name: String(info.name || a.uid || "Unknown").replace(/ \[SF\]$/, " (Secure Folder)"),
-          pkg: String(info.pkg || ""),
+          name: (info.name || info.uid || "Unknown").replace(/ \[SF\]$/, " (Secure Folder)"),
+          pkg: info.pkg,
           all: num(a.mah) * pct,
           mob: num(a.mob_mah) * pct
         };
@@ -1846,9 +1857,9 @@ function usageHoursOf(s) {
   // Older snapshots and Samsung-only captures have hourly totals but no app or mobile split.
   const stamp = (s.id + " " + (s.start_clock || "")).match(/(\d{4})-(\d\d)-\d\d/);
   return (Array.isArray(s.hourly) ? s.hourly : []).map(h => {
-    const month = +(String(h.hour || "").match(/(\d\d)-\d\d \d\d$/) || [])[1];
+    const month = +(plainText(h.hour).match(/(\d\d)-\d\d \d\d$/) || [])[1];
     const year = stamp ? +stamp[1] - (month > +stamp[2] ? 1 : 0) : null;
-    const level = String(h.bat_pct || "").match(/^(\d+)→(\d+)%$/);
+    const level = plainText(h.bat_pct).match(/^(\d+)→(\d+)%$/);
     return {
       t: parseHourKey(h.hour, year),
       used: Math.max(0, num(h.drain_mah) * pct),
@@ -1864,13 +1875,53 @@ function usageHoursOf(s) {
   });
 }
 
+// Builds one record per hour out of every snapshot.
+function mergeUsageHours() {
+  const limit = Date.now() + DAY_MS;   // a wrong clock can date hours far in the future
+  const cycles = new Map();
+  const totals = new Map();
+  VALID.forEach(s => {
+    const hours = usageHoursOf(s).filter(h => Number.isFinite(h.t) && h.t > 0 && h.t < limit).sort((a, b) => a.t - b.t);
+    hours.filter(h => !h.detailed).forEach(h => {
+      const seen = totals.get(h.t);
+      if (!seen || h.used >= seen.used) totals.set(h.t, h);
+    });
+    const detailed = hours.filter(h => h.detailed);
+    if (!detailed.length) return;
+    const id = num(s.usage.cycle_start_ms);
+    cycles.set(id, (cycles.get(id) || []).concat([detailed]));
+  });
+
+  const merged = new Map();
+  [...cycles.keys()].sort((a, b) => a - b).forEach(id => {
+    // Within a charge cycle, a later capture replaces earlier ones from its first hour on.
+    const own = new Map();
+    cycles.get(id).sort((a, b) => a[a.length - 1].t - b[b.length - 1].t).forEach(capture => {
+      const first = capture[0].t;
+      const kept = own.get(first);
+      [...own.keys()].forEach(t => { if (t + HOUR_MS > first) own.delete(t); });
+      capture.forEach(h => own.set(h.t, h));
+      if (kept && kept.coverage > capture[0].coverage) own.set(first, kept);
+    });
+    // Two cycles can share an hour, each with its own part of it.
+    own.forEach((h, t) => {
+      const seen = merged.get(t);
+      merged.set(t, !seen ? h : Object.assign({}, h, {
+        used: seen.used + h.used,
+        mob: seen.mob == null || h.mob == null ? null : seen.mob + h.mob,
+        levelStart: seen.levelStart,
+        plugged: seen.plugged + h.plugged,
+        screen: seen.screen + h.screen,
+        apps: seen.apps.concat(h.apps)
+      }));
+    });
+  });
+  totals.forEach((h, t) => { if (!merged.has(t)) merged.set(t, h); });
+  return [...merged.values()].sort((a, b) => a.t - b.t);
+}
+
 function initUsage() {
-  // Captures from one charge cycle overlap; keep the most complete record of each hour.
-  VALID.forEach(s => usageHoursOf(s).forEach(h => {
-    if (h.t == null || !Number.isFinite(h.t)) return;
-    const seen = usage.hours.get(h.t);
-    if (!seen || h.coverage >= seen.coverage) usage.hours.set(h.t, h);
-  }));
+  usage.hours = mergeUsageHours();
 
   document.getElementById("usageMetric").addEventListener("change", e => {
     usage.metric = e.target.value;
@@ -1884,6 +1935,8 @@ function initUsage() {
     const row = e.target.closest("[data-unit]");
     if (!row) return;
     selectUnits(+row.dataset.unit, +row.dataset.unit);
+    // The list was redrawn, so put keyboard focus back on the same row.
+    document.querySelector(`#usageLog [data-unit="${row.dataset.unit}"]`).focus({ preventScroll: true });
     document.getElementById("view-usage").scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
     });
@@ -1910,23 +1963,28 @@ function setUsageRange(range) {
   document.querySelectorAll("#usageRange button").forEach(b =>
     b.setAttribute("aria-pressed", String(b.dataset.range === range)));
   usage.units = [];
-  if (usage.hours.size) {
-    const last = new Date(Math.max(...usage.hours.keys()));
-    const [y, m, d, h] = [last.getFullYear(), last.getMonth(), last.getDate(), last.getHours()];
+  if (usage.hours.length) {
+    const newest = usage.hours[usage.hours.length - 1].t;
+    usage.old = Date.now() - newest > 3 * HOUR_MS;
+    const last = new Date(newest);
+    const [y, m, d] = [last.getFullYear(), last.getMonth(), last.getDate()];
     const count = range === "day" ? 24 : 7;
     for (let i = count - 1; i >= 0; i--) {
-      const start = (range === "day" ? new Date(y, m, d, h - i) : new Date(y, m, d - i)).getTime();
+      const start = range === "day" ? newest - i * HOUR_MS : new Date(y, m, d - i).getTime();
       const end = range === "day" ? start + HOUR_MS : new Date(y, m, d - i + 1).getTime();
-      const hours = [];
-      for (let t = start; t < end; t += HOUR_MS) if (usage.hours.has(t)) hours.push(usage.hours.get(t));
+      const hours = usage.hours.filter(x => x.t >= start && x.t < end);
       usage.units.push(Object.assign(sumHours(hours), { start, end, hours }));
     }
   }
+  document.querySelectorAll("#usageRange button").forEach(b => {
+    const text = b.dataset.range === "day" ? "24 hours" : "7 days";
+    b.firstElementChild.textContent = usage.old ? text : "Last " + text;
+  });
   selectUnits(0, usage.units.length - 1);
 }
 
 function sumHours(hours) {
-  const out = { used: 0, mob: 0, mobKnown: false, screen: 0, plugged: 0, plain: 0, count: hours.length, apps: [] };
+  const out = { used: 0, mob: 0, mobKnown: false, unsplit: 0, screen: 0, plugged: 0, count: hours.length, apps: [] };
   const apps = new Map();
   hours.forEach(h => {
     out.used += h.used;
@@ -1935,8 +1993,9 @@ function sumHours(hours) {
     if (h.mob != null) {
       out.mob += h.mob;
       out.mobKnown = true;
+    } else {
+      out.unsplit += h.used;
     }
-    if (!h.detailed) out.plain += h.used;
     h.apps.forEach(a => {
       const rec = apps.get(a.key) || { name: a.name, pkg: a.pkg, all: 0, mob: 0 };
       rec.all += a.all;
@@ -1944,7 +2003,8 @@ function sumHours(hours) {
       apps.set(a.key, rec);
     });
   });
-  out.mob = Math.min(out.mob, out.used);
+  out.mob = Math.min(out.mob, out.used - out.unsplit);
+  out.other = Math.max(0, out.used - out.unsplit - out.mob);
   out.apps = [...apps.values()];
   return out;
 }
@@ -1983,6 +2043,12 @@ function fmtPeriod(a, b, withDay) {
     return a === b ? name(first.start) : `${name(first.start)} to ${name(last.start).replace("Today", "today")}`;
   }
   if (!withDay) return `${fmtHour(first.start)} to ${fmtHour(last.end)}`;
+  // A weekday alone is only clear for the past few days.
+  if (Date.now() - last.end > 5 * DAY_MS) {
+    const date = t => new Date(t).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+    const same = date(first.start) === date(last.end - 1);
+    return `${date(first.start)}, ${fmtHour(first.start)} to ${same ? "" : date(last.end) + ", "}${fmtHour(last.end)}`;
+  }
   const sameDay = fmtDay(first.start) === fmtDay(last.end - 1) && last.end - first.start < 24 * HOUR_MS;
   return `${fmtDay(first.start)} ${fmtHour(first.start)} to ${sameDay ? "" : fmtDay(last.end) + " "}${fmtHour(last.end)}`;
 }
@@ -2018,7 +2084,9 @@ function renderUsageSummary() {
     el.className = value == null ? "none" : "";
   };
   setSplit("usageMobile", sum.mobKnown ? sum.mob : null);
-  setSplit("usageOther", sum.mobKnown ? sum.used - sum.mob : (has ? sum.used : null));
+  setSplit("usageOther", sum.mobKnown ? sum.other : null);
+  setSplit("usageUnsplit", sum.unsplit);
+  document.getElementById("usageUnsplitRow").hidden = sum.unsplit < 0.05;
   const reset = document.getElementById("usageReset");
   reset.hidden = !narrowed;
   reset.textContent = usage.range === "day" ? "All hours" : "All days";
@@ -2038,7 +2106,7 @@ function renderUsageLists() {
   const narrowed = usage.to - usage.from + 1 < usage.units.length;
   document.getElementById("usageAppsPeriod").textContent = !has ? ""
     : narrowed ? `(${fmtPeriod(usage.from, usage.to, false)})`
-    : usage.range === "day" ? "(last 24 hours)" : "(last 7 days)";
+    : `(${usage.old ? "" : "last "}${usage.range === "day" ? "24 hours" : "7 days"})`;
 
   const ranked = rankApps(sum, metric);
   const top = ranked.length ? ranked[0].value : 1;
@@ -2061,16 +2129,17 @@ function renderUsageLists() {
     const appsTotal = sum.apps.reduce((t, a) => t + a.all, 0);
     const appsMob = sum.apps.reduce((t, a) => t + a.mob, 0);
     const restMob = Math.max(0, sum.mob - appsMob);
-    const restOther = Math.max(0, sum.used - appsTotal - restMob);
+    const restOther = Math.max(0, sum.used - sum.unsplit - appsTotal - restMob);
     const rest = [];
-    if (metric !== "other" && restMob >= 0.05) rest.push(["Mobile network standby", restMob]);
-    if (metric !== "mob" && restOther >= 0.05) rest.push(["System and unassigned", restOther]);
+    if (metric !== "other" && restMob >= 0.05) rest.push(["Mobile network and other apps", restMob]);
+    if (metric !== "mob" && restOther >= 0.05) rest.push(["System and other apps", restOther]);
+    if (metric === "all" && sum.unsplit >= 0.05) rest.push(["Hours without app details", sum.unsplit]);
     html += rest.map(([name, v]) =>
       `<div class="u-row"><div class="u-body"><div class="u-line"><span class="u-name muted">${name}</span><span class="u-pct">${fmtPct(v)}</span></div></div></div>`).join("");
   }
   if (!ranked.length) {
-    const what = metric === "mob" ? "No app used mobile data in this period."
-      : sum.plain > 0 ? "This capture has no app details for these hours. Capture again to see them."
+    const what = metric === "mob" && sum.mobKnown ? "No app used mobile data in this period."
+      : sum.unsplit > 0 ? "These hours only have a total, with no app details."
       : sum.plugged > 0 && sum.used < 0.05 ? "The phone was charging, so no battery use was recorded."
       : sum.count ? "No app used a measurable amount of battery in this period."
       : "Nothing was recorded for this period.";
@@ -2173,10 +2242,14 @@ function drawUsageChart() {
     const x = X(i) + (slot - bw) / 2;
     const total = barsH * u.used / max;
     if (total < 0.4) return;
-    const mobH = u.mobKnown ? barsH * u.mob / max : 0;
-    const gap = mobH > 1 && total - mobH > 4 ? 2 : 0;
-    if (mobH > 0.4) bar(x, base - mobH, mobH, "mobile", total - mobH < 1, opacity);
-    if (total - mobH >= 1) bar(x, base - total, total - mobH - gap, "other", true, opacity);
+    const parts = [["mobile", u.mob], ["other", u.other], ["unsplit", u.unsplit]]
+      .map(([color, v]) => [color, barsH * v / max]).filter(p => p[1] > 0.4);
+    let y = base;
+    parts.forEach(([color, h], n) => {
+      const gap = n > 0 && h > 4 ? 2 : 0;
+      y -= h;
+      bar(x, y, h - gap, color, n === parts.length - 1, opacity);
+    });
   });
 
   // Time labels: the selection's own ends win over the regular ticks.

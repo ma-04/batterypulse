@@ -5,15 +5,19 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import io.github.batterypulse.collector.RawCapture;
 import io.github.batterypulse.parser.UsageTimeline.AppPower;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class UsageTimelineTest {
@@ -25,6 +29,10 @@ public class UsageTimelineTest {
     private void event(String time, int pct, int charge, String states) throws Exception {
         long ms = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("2026-12-22 " + time).getTime();
         timeline.onEvent(ms, pct, charge, "  " + states);
+    }
+
+    private static String hourOf(JSONObject hour) throws Exception {
+        return new SimpleDateFormat("yyyy-MM-dd HH", Locale.US).format(new Date(hour.getLong("t")));
     }
 
     private static JSONObject app(JSONObject hour, String uid) throws Exception {
@@ -42,7 +50,7 @@ public class UsageTimelineTest {
 
         JSONArray hours = timeline.build(NO_APPS, 0, 200);
         assertEquals(3, hours.length());
-        assertEquals("2026-12-22 08", hours.getJSONObject(0).getString("hour"));
+        assertEquals("2026-12-22 08", hourOf(hours.getJSONObject(0)));
         assertEquals(50.0, hours.getJSONObject(0).getDouble("used_mah"), 0.01);
         assertEquals(100.0, hours.getJSONObject(1).getDouble("used_mah"), 0.01);
         assertEquals(50.0, hours.getJSONObject(2).getDouble("used_mah"), 0.01);
@@ -170,7 +178,7 @@ public class UsageTimelineTest {
         assertTrue(usage.getBoolean("mobile_known"));
         assertEquals("com.example.chat", usage.getJSONObject("apps").getJSONObject("u0a101").getString("pkg"));
         JSONObject first = usage.getJSONArray("hours").getJSONObject(0);
-        assertEquals("2026-12-22 08", first.getString("hour"));
+        assertEquals("2026-12-22 08", hourOf(first));
         assertEquals(100.0, first.getDouble("used_mah"), 0.01);
         assertEquals(30.0, first.getDouble("mob_mah"), 0.01);
         assertEquals(80.0, app(first, "u0a101").getDouble("mah"), 0.01);
@@ -282,10 +290,109 @@ public class UsageTimelineTest {
                 + "  +4h0m0s (2) 089 charge=3560\n").getJSONObject("usage");
         JSONArray hours = usage.getJSONArray("hours");
         JSONObject last = hours.getJSONObject(hours.length() - 1);
-        assertEquals("2026-12-22 11", last.getString("hour"));
+        assertEquals("2026-12-22 11", hourOf(last));
         assertEquals(0, last.getInt("plugged_m"));
         assertEquals(0, last.getInt("screen_on_m"));
         assertEquals(40.0, last.getDouble("used_mah"), 0.01);
         assertEquals(1, hours.length());
+    }
+
+    private static final String ONE_APP_POWER = "    mobile_radio: 10.0 apps: 10.0\n"
+            + "  UID u0a101: 200.0\n"
+            + "      cpu=190.0 mobile_radio=10.0\n";
+
+    @Test
+    public void appTotalsStayInTheCurrentCycleWhenOlderHistoryIsKept() throws Exception {
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  12-21 08:00:00.000 090 charge=3600 status=discharging plug=none +screen +top=u0a101:\"com.example.chat\"\n"
+                + "  12-21 09:00:00.000 080 charge=3200\n"
+                + "  12-21 10:00:00.000 070 charge=2800 status=charging plug=ac +plugged\n"
+                + "  12-22 08:00:00.000 RESET:TIME: 2026-12-22-08-00-00\n"
+                + "  12-22 08:00:01.000 100 charge=4000 status=discharging plug=none +screen +top=u0a101:\"com.example.chat\"\n"
+                + "  12-22 09:00:00.000 095 charge=3800 -screen\n")
+                .getJSONObject("usage").getJSONArray("hours");
+        assertEquals(3, hours.length());
+        JSONObject before = hours.getJSONObject(0);
+        assertTrue(before.getBoolean("total_only"));
+        assertEquals(400.0, before.getDouble("used_mah"), 0.01);
+        assertFalse(before.has("apps"));
+        assertFalse(before.has("mob_mah"));
+        JSONObject now = hours.getJSONObject(2);
+        assertEquals("2026-12-22 08", hourOf(now));
+        assertEquals(200.0, app(now, "u0a101").getDouble("mah"), 0.01);
+    }
+
+    @Test
+    public void zeroChargeCounterFallsBackToPercentSteps() throws Exception {
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  0 (1) RESET:TIME: 2026-12-22-08-00-00\n"
+                + "  +1s (2) 090 status=discharging plug=none charge=0\n"
+                + "  +1h0m0s (2) 088\n").getJSONObject("usage").getJSONArray("hours");
+        assertEquals(80.0, hours.getJSONObject(0).getDouble("used_mah"), 0.01);
+    }
+
+    @Test
+    public void clockSetForwardAddsNoTime() throws Exception {
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  0 (1) RESET:TIME: 2026-12-22-08-00-00\n"
+                + "  +1s (2) 090 charge=3600 status=discharging plug=none +screen\n"
+                + "  +30m0s (2) 089 charge=3550\n"
+                + "  +30m0s (2) TIME: 2026-12-22-13-30-00\n"
+                + "  +1h0m0s (2) 088 charge=3500 -screen\n").getJSONObject("usage").getJSONArray("hours");
+        assertEquals(2, hours.length());
+        assertEquals("2026-12-22 13", hourOf(hours.getJSONObject(1)));
+        assertEquals(30, hours.getJSONObject(0).getInt("screen_on_m"));
+        assertEquals(30, hours.getJSONObject(1).getInt("screen_on_m"));
+    }
+
+    @Test
+    public void topMobileAppIsKeptEvenWhenItsTotalIsSmall() throws Exception {
+        event("08:00", 90, 3600, "status=discharging");
+        event("09:00", 40, 1600, "");
+        List<AppPower> apps = new ArrayList<>();
+        for (int i = 0; i < 20; i++) apps.add(new AppPower("u0a" + i, 50, 1));
+        apps.add(new AppPower("u0a99", 40, 40));
+
+        JSONArray hours = timeline.build(apps, 60, 2000);
+        assertEquals(40.0, app(hours.getJSONObject(0), "u0a99").getDouble("mob_mah"), 0.01);
+    }
+
+    @Test
+    public void noRadioLineMeansNoMobileUse() throws Exception {
+        JSONObject usage = parse("    screen: 50.0 apps: 50.0\n  UID u0a101: 80.0\n      cpu=80.0\n",
+                ONE_APP_HISTORY).getJSONObject("usage");
+        assertTrue(usage.getBoolean("mobile_known"));
+        assertEquals(0.0, usage.getJSONArray("hours").getJSONObject(0).getDouble("mob_mah"), 0.01);
+    }
+
+    @Test
+    public void everyClockChangeKeepsTimeAndDrain() throws Exception {
+        TimeZone before = TimeZone.getDefault();
+        try {
+            // Lord Howe Island moves its clocks by half an hour.
+            String[][] changes = {
+                    {"Australia/Lord_Howe", "2026-04-04T12:00:00Z"},
+                    {"America/New_York", "2026-11-01T03:00:00Z"},
+                    {"America/New_York", "2026-03-08T04:00:00Z"},
+                    {"Pacific/Chatham", "2026-04-04T11:00:00Z"}};
+            for (String[] change : changes) {
+                TimeZone.setDefault(TimeZone.getTimeZone(change[0]));
+                UsageTimeline t = new UsageTimeline(40.0);
+                long start = java.time.Instant.parse(change[1]).toEpochMilli();
+                t.onEvent(start, 90, 3600, "  status=discharging");
+                t.onEvent(start + 6 * 3_600_000L, 75, 3000, "");
+                JSONArray hours = t.build(NO_APPS, 0, 600);
+                double used = 0;
+                int minutes = 0;
+                for (int i = 0; i < hours.length(); i++) {
+                    used += hours.getJSONObject(i).getDouble("used_mah");
+                    minutes += hours.getJSONObject(i).getInt("on_battery_m");
+                }
+                assertEquals(change[0], 600.0, used, 0.1);
+                assertEquals(change[0], 360, minutes);
+            }
+        } finally {
+            TimeZone.setDefault(before);
+        }
     }
 }

@@ -47,10 +47,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 
 import io.github.batterypulse.collector.BatteryCollector;
@@ -79,9 +81,11 @@ public class MainActivity extends AppCompatActivity {
     private ProgressBar progressBar;
     private WebView webView;
 
-    private volatile String lastDeviceSubtitle =
+    private static volatile String lastDeviceSubtitle =
             Build.MANUFACTURER + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE;
-    private boolean capturing = false;
+    // Static because the activity can be recreated, for example by a theme change, mid-capture.
+    private static boolean capturing = false;
+    private static WeakReference<MainActivity> current = new WeakReference<>(null);
     private int renderCrashCount = 0;
 
     private final Shizuku.OnRequestPermissionResultListener shizukuPermListener =
@@ -175,6 +179,8 @@ public class MainActivity extends AppCompatActivity {
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
         Shizuku.addBinderDeadListener(binderDeadListener);
 
+        current = new WeakReference<>(this);
+        showCapturing();
         updateCollectorStatus();
         refreshReport();
     }
@@ -435,9 +441,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         capturing = true;
-        btnCapture.setEnabled(false);
-        btnCapture.setText(R.string.capturing);
-        progressBar.setVisibility(View.VISIBLE);
+        showCapturing();
 
         Context appCtx = getApplicationContext();
         ioExecutor.execute(() -> {
@@ -450,29 +454,36 @@ public class MainActivity extends AppCompatActivity {
                 JSONArray all = store.loadAll();
                 checkStoreWarning();
                 String html = ReportRenderer.renderHtml(appCtx, all, subtitle);
-                runOnUiIfAlive(() -> {
-                    capturing = false;
-                    btnCapture.setEnabled(true);
-                    btnCapture.setText(R.string.capture_now);
-                    progressBar.setVisibility(View.GONE);
-                    loadHtmlIntoWebView(html);
+                finishCapture(activity -> {
+                    activity.loadHtmlIntoWebView(html);
                     Toast.makeText(
-                            this,
+                            activity,
                             "Captured via " + raw.source + " (" + snap.optDouble("on_battery_h") + "h · "
                                     + snap.optInt("discharge_mah") + " mAh)",
                             Toast.LENGTH_LONG
                     ).show();
                 });
             } catch (Throwable t) {
-                runOnUiIfAlive(() -> {
-                    capturing = false;
-                    btnCapture.setEnabled(true);
-                    btnCapture.setText(R.string.capture_now);
-                    progressBar.setVisibility(View.GONE);
-                    showError("Capture failed: " + errorMessage(t));
-                });
+                finishCapture(activity -> activity.showError("Capture failed: " + errorMessage(t)));
             }
         });
+    }
+
+    /** Reports the result on whichever activity is showing now, not the one that started it. */
+    private void finishCapture(Consumer<MainActivity> report) {
+        runOnUiThread(() -> {
+            capturing = false;
+            MainActivity activity = current.get();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            activity.showCapturing();
+            report.accept(activity);
+        });
+    }
+
+    private void showCapturing() {
+        btnCapture.setEnabled(!capturing);
+        btnCapture.setText(capturing ? R.string.capturing : R.string.capture_now);
+        progressBar.setVisibility(capturing ? View.VISIBLE : View.GONE);
     }
 
     private void refreshReport() {
