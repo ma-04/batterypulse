@@ -604,7 +604,7 @@ public class BatteryStatsParser {
                         long epochMs = rd.getTime() - offsetMs;
                         if (!isReset && offsetTok == null) {
                             // Only clock times here, so the real time since the last line is unknown.
-                            out.timeline.skipGap();
+                            out.timeline.onUnknownGap();
                         } else if (!isReset && resetEpochMs >= 0L) {
                             out.timeline.onClockChange(epochMs - resetEpochMs);
                         }

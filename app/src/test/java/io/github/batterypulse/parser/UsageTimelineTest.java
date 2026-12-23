@@ -438,9 +438,11 @@ public class UsageTimelineTest {
                 + "  12-22 08:00:00.000 090 charge=3600" + FRESH
                 + "  12-22 08:30:00.000 089 charge=3550\n"
                 + "  12-22 13:30:00.000 TIME: 2026-12-22-13-30-00\n"
-                + "  12-22 13:30:01.000 089 charge=3550\n"
+                + "  12-22 13:30:01.000 089 +wifi\n"
                 + "  12-22 14:00:00.000 088 charge=3500 -screen\n").getJSONObject("usage").getJSONArray("hours");
         assertEquals(2, hours.length());
+        assertEquals(50.0, hours.getJSONObject(0).getDouble("used_mah"), 0.01);
+        assertEquals(50.0, hours.getJSONObject(1).getDouble("used_mah"), 0.01);
         assertEquals(30, hours.getJSONObject(0).getInt("screen_on_m"));
         assertEquals(30, hours.getJSONObject(1).getInt("screen_on_m"));
     }

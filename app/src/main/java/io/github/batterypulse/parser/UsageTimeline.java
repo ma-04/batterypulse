@@ -135,8 +135,13 @@ class UsageTimeline {
         wakelockUid = null;
     }
 
+    /** An unknown amount of time passes before the next line. The drain across it still counts. */
+    void onUnknownGap() {
+        lastMs = -1L;
+    }
+
     /** Drops the time and drain since the last line, which can't be placed. */
-    void skipGap() {
+    private void skipGap() {
         pending.clear();
         lastMs = -1L;
         lastPct = -1;
