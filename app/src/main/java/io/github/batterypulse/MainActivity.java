@@ -473,6 +473,7 @@ public class MainActivity extends AppCompatActivity {
     private void finishCapture(Consumer<MainActivity> report) {
         runOnUiThread(() -> {
             capturing = false;
+            if (!isDestroyed()) showCapturing();
             MainActivity activity = current.get();
             if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
             activity.showCapturing();

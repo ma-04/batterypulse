@@ -57,6 +57,16 @@ class UsageTimeline {
         /** Charge drained while each uid was active, and while it was active with the modem on. */
         final Map<String, Double> activeMah = new HashMap<>();
         final Map<String, Double> radioActiveMah = new HashMap<>();
+
+        /** Adds the totals of a later part of the same hour. */
+        Hour plus(Hour later) {
+            usedMah += later.usedMah;
+            onBatteryMs += later.onBatteryMs;
+            pluggedMs += later.pluggedMs;
+            screenOnMs += later.screenOnMs;
+            levelEnd = later.levelEnd;
+            return this;
+        }
     }
 
     /** A stretch of time on battery, within one hour, during which nothing changed. */
@@ -76,7 +86,7 @@ class UsageTimeline {
 
     private final double mahPerPct;
     private final TreeMap<Long, Hour> hours = new TreeMap<>();
-    /** Hours from before the last stats reset. The app totals don't cover them. */
+    /** Use from before the current charge cycle. The app totals don't cover it. */
     private final TreeMap<Long, Hour> earlierHours = new TreeMap<>();
     /** Slices waiting for the next charge reading, which says how much they drained. */
     private final List<Slice> pending = new ArrayList<>();
@@ -97,7 +107,14 @@ class UsageTimeline {
     /** Stats were reset, which starts a new charge cycle. Newer Android keeps the old history. */
     void onReset() {
         onBreak();
-        earlierHours.putAll(hours);
+        onNewCycle();
+    }
+
+    /** The charge cycle that the app totals cover starts here. */
+    void onNewCycle() {
+        for (Map.Entry<Long, Hour> e : hours.entrySet()) {
+            earlierHours.merge(e.getKey(), e.getValue(), Hour::plus);
+        }
         hours.clear();
     }
 
@@ -119,7 +136,7 @@ class UsageTimeline {
     }
 
     /** Drops the time and drain since the last line, which can't be placed. */
-    private void skipGap() {
+    void skipGap() {
         pending.clear();
         lastMs = -1L;
         lastPct = -1;
@@ -307,7 +324,7 @@ class UsageTimeline {
 
         JSONArray out = new JSONArray();
         for (Map.Entry<Long, Hour> e : earlierHours.entrySet()) {
-            if (hours.containsKey(e.getKey()) || isTooShort(e.getValue())) continue;
+            if (isTooShort(e.getValue())) continue;
             JSONObject o = toJson(e.getKey(), e.getValue());
             o.put("total_only", true);
             out.put(o);

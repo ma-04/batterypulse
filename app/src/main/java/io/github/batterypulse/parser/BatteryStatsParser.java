@@ -556,6 +556,7 @@ public class BatteryStatsParser {
         boolean running = true;
         boolean plugged = false;
         boolean sawHistoryEvent = false;
+        boolean inCycle = false;
         double prevT = -1;
         String prevHr = null;
         int prevCharge = -1;
@@ -601,7 +602,10 @@ public class BatteryStatsParser {
                     if (rd != null) {
                         long offsetMs = (offsetTok == null || "0".equals(offsetTok)) ? 0L : parseDurMs(offsetTok);
                         long epochMs = rd.getTime() - offsetMs;
-                        if (!isReset && offsetTok != null && resetEpochMs >= 0L) {
+                        if (!isReset && offsetTok == null) {
+                            // Only clock times here, so the real time since the last line is unknown.
+                            out.timeline.skipGap();
+                        } else if (!isReset && resetEpochMs >= 0L) {
                             out.timeline.onClockChange(epochMs - resetEpochMs);
                         }
                         resetEpochMs = epochMs;
@@ -744,7 +748,13 @@ public class BatteryStatsParser {
             if (line.contains("qcom,cnss-kiwi")) b.cnss++;
             if (line.contains("u150") || line.contains("15010")) b.u150++;
 
-            out.timeline.onEvent(Math.round(tt * 1000.0), pct, chargeReading, line);
+            long eventMs = Math.round(tt * 1000.0);
+            if (!inCycle && eventMs >= out.cycleStartMs) {
+                // Some resets leave no marker in the history, so go by the start time too.
+                inCycle = true;
+                out.timeline.onNewCycle();
+            }
+            out.timeline.onEvent(eventMs, pct, chargeReading, line);
 
             sawHistoryEvent = true;
             prevT = tt;

@@ -395,4 +395,53 @@ public class UsageTimelineTest {
             TimeZone.setDefault(before);
         }
     }
+
+    private static final String FRESH = " status=discharging plug=none +screen +top=u0a101:\"com.example.chat\"\n";
+
+    @Test
+    public void useBeforeAResetInTheSameHourIsKept() throws Exception {
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  12-22 07:00:00.000 095 charge=3800" + FRESH
+                + "  12-22 08:00:00.000 093 charge=3720\n"
+                + "  12-22 08:40:00.000 083 charge=3320 status=charging plug=ac +plugged\n"
+                + "  12-22 08:45:00.000 RESET:TIME: 2026-12-22-08-45-00\n"
+                + "  12-22 08:45:00.000 092 charge=3680" + FRESH
+                + "  12-22 09:00:00.000 091 charge=3640\n").getJSONObject("usage").getJSONArray("hours");
+        double plain = 0, detailed = 0;
+        for (int i = 0; i < hours.length(); i++) {
+            JSONObject h = hours.getJSONObject(i);
+            if (!"2026-12-22 08".equals(hourOf(h))) continue;
+            if (h.optBoolean("total_only")) plain += h.getDouble("used_mah"); else detailed += h.getDouble("used_mah");
+        }
+        assertEquals(400.0, plain, 0.01);
+        assertEquals(40.0, detailed, 0.01);
+    }
+
+    @Test
+    public void startClockSplitsCyclesWhenTheResetLeftNoMarker() throws Exception {
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  12-21 08:00:00.000 090 charge=3600" + FRESH
+                + "  12-21 09:00:00.000 080 charge=3200\n"
+                + "  12-21 09:00:01.000 080 status=charging plug=ac +plugged\n"
+                + "  12-22 08:00:01.000 085 charge=3400 status=discharging plug=none -plugged\n"
+                + "  12-22 09:00:00.000 080 charge=3200 -screen\n").getJSONObject("usage").getJSONArray("hours");
+        assertTrue(hours.getJSONObject(0).getBoolean("total_only"));
+        JSONObject now = hours.getJSONObject(hours.length() - 1);
+        assertFalse(now.has("total_only"));
+        // What was already running when the cycle began still counts.
+        assertEquals(200.0, app(now, "u0a101").getDouble("mah"), 0.01);
+    }
+
+    @Test
+    public void clockChangeWithoutElapsedTimeAddsNoTime() throws Exception {
+        JSONArray hours = parse(ONE_APP_POWER, "Battery History:\n"
+                + "  12-22 08:00:00.000 090 charge=3600" + FRESH
+                + "  12-22 08:30:00.000 089 charge=3550\n"
+                + "  12-22 13:30:00.000 TIME: 2026-12-22-13-30-00\n"
+                + "  12-22 13:30:01.000 089 charge=3550\n"
+                + "  12-22 14:00:00.000 088 charge=3500 -screen\n").getJSONObject("usage").getJSONArray("hours");
+        assertEquals(2, hours.length());
+        assertEquals(30, hours.getJSONObject(0).getInt("screen_on_m"));
+        assertEquals(30, hours.getJSONObject(1).getInt("screen_on_m"));
+    }
 }

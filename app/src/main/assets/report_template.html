@@ -1830,10 +1830,13 @@ function usageHoursOf(s) {
   const u = s.usage && typeof s.usage === "object" ? s.usage : null;
   if (u && Array.isArray(u.hours)) {
     const names = u.apps && typeof u.apps === "object" ? u.apps : {};
+    const split = h => !!u.mobile_known && !h.total_only;
     return u.hours.map(h => ({
       t: num(h.t) || null,
       used: Math.max(0, num(h.used_mah) * pct),
-      mob: u.mobile_known && !h.total_only ? Math.max(0, num(h.mob_mah) * pct) : null,
+      mob: split(h) ? Math.max(0, num(h.mob_mah) * pct) : 0,
+      unsplit: split(h) ? 0 : Math.max(0, num(h.used_mah) * pct),
+      split: split(h),
       levelStart: Number.isFinite(h.level_start) && h.level_start >= 0 ? h.level_start : null,
       levelEnd: Number.isFinite(h.level_end) && h.level_end >= 0 ? h.level_end : null,
       plugged: num(h.plugged_m),
@@ -1863,7 +1866,9 @@ function usageHoursOf(s) {
     return {
       t: parseHourKey(h.hour, year),
       used: Math.max(0, num(h.drain_mah) * pct),
-      mob: null,
+      mob: 0,
+      unsplit: Math.max(0, num(h.drain_mah) * pct),
+      split: false,
       levelStart: level ? +level[1] : null,
       levelEnd: level ? +level[2] : null,
       plugged: num(h.drain_mah) < 0 ? 1 : 0,
@@ -1875,48 +1880,79 @@ function usageHoursOf(s) {
   });
 }
 
-// Builds one record per hour out of every snapshot.
+// Adds a later part of the same hour.
+function addToHour(hours, h) {
+  const seen = hours.get(h.t);
+  hours.set(h.t, !seen ? h : {
+    t: h.t,
+    used: seen.used + h.used,
+    mob: seen.mob + h.mob,
+    unsplit: seen.unsplit + h.unsplit,
+    split: seen.split || h.split,
+    levelStart: seen.levelStart,
+    levelEnd: h.levelEnd,
+    plugged: seen.plugged + h.plugged,
+    screen: seen.screen + h.screen,
+    apps: seen.apps.concat(h.apps)
+  });
+}
+
+// Fills in what a plain total has beyond the detailed records of the same time.
+function topUpHour(hours, h) {
+  // Hours recorded in a time zone with a 15, 30 or 45 minute offset can't be compared.
+  if ([15, 30, 45].some(m => hours.has(h.t + m * 60000) || hours.has(h.t - m * 60000))) return;
+  const seen = hours.get(h.t);
+  if (!seen) {
+    hours.set(h.t, h);
+  } else if (h.used - seen.used > 0.01) {
+    hours.set(h.t, Object.assign({}, seen, {
+      used: h.used,
+      unsplit: seen.unsplit + h.used - seen.used,
+      levelStart: h.levelStart,
+      levelEnd: h.levelEnd,
+      plugged: Math.max(seen.plugged, h.plugged),
+      screen: Math.max(seen.screen, h.screen)
+    }));
+  }
+}
+
+// Builds one record per hour out of every snapshot from this phone.
 function mergeUsageHours() {
   const limit = Date.now() + DAY_MS;   // a wrong clock can date hours far in the future
+  const device = VALID[VALID.length - 1].device;
   const cycles = new Map();
-  const totals = new Map();
-  VALID.forEach(s => {
+  const old = [];
+  VALID.filter(s => s.device === device).forEach(s => {
     const hours = usageHoursOf(s).filter(h => Number.isFinite(h.t) && h.t > 0 && h.t < limit).sort((a, b) => a.t - b.t);
-    hours.filter(h => !h.detailed).forEach(h => {
-      const seen = totals.get(h.t);
-      if (!seen || h.used >= seen.used) totals.set(h.t, h);
-    });
-    const detailed = hours.filter(h => h.detailed);
-    if (!detailed.length) return;
+    if (!s.usage) {
+      old.push(...hours);
+      return;
+    }
     const id = num(s.usage.cycle_start_ms);
-    cycles.set(id, (cycles.get(id) || []).concat([detailed]));
+    if (!cycles.has(id)) cycles.set(id, { captures: [], before: [] });
+    const detailed = hours.filter(h => h.detailed);
+    if (detailed.length) cycles.get(id).captures.push(detailed);
+    cycles.get(id).before.push(...hours.filter(h => !h.detailed));
   });
 
   const merged = new Map();
   [...cycles.keys()].sort((a, b) => a - b).forEach(id => {
-    // Within a charge cycle, a later capture replaces earlier ones from its first hour on.
+    const { captures, before } = cycles.get(id);
+    // Plain totals cover everything before this cycle, which the earlier cycles may already have.
+    before.forEach(h => topUpHour(merged, h));
+    // Within a cycle, a later capture replaces earlier ones from its first hour on.
     const own = new Map();
-    cycles.get(id).sort((a, b) => a[a.length - 1].t - b[b.length - 1].t).forEach(capture => {
+    captures.sort((a, b) => a[a.length - 1].t - b[b.length - 1].t).forEach(capture => {
       const first = capture[0].t;
       const kept = own.get(first);
       [...own.keys()].forEach(t => { if (t + HOUR_MS > first) own.delete(t); });
       capture.forEach(h => own.set(h.t, h));
       if (kept && kept.coverage > capture[0].coverage) own.set(first, kept);
     });
-    // Two cycles can share an hour, each with its own part of it.
-    own.forEach((h, t) => {
-      const seen = merged.get(t);
-      merged.set(t, !seen ? h : Object.assign({}, h, {
-        used: seen.used + h.used,
-        mob: seen.mob == null || h.mob == null ? null : seen.mob + h.mob,
-        levelStart: seen.levelStart,
-        plugged: seen.plugged + h.plugged,
-        screen: seen.screen + h.screen,
-        apps: seen.apps.concat(h.apps)
-      }));
-    });
+    own.forEach(h => addToHour(merged, h));
   });
-  totals.forEach((h, t) => { if (!merged.has(t)) merged.set(t, h); });
+  const recorded = new Set(merged.keys());
+  old.forEach(h => { if (!recorded.has(h.t)) topUpHour(merged, h); });
   return [...merged.values()].sort((a, b) => a.t - b.t);
 }
 
@@ -1990,12 +2026,9 @@ function sumHours(hours) {
     out.used += h.used;
     out.screen += h.screen;
     out.plugged += h.plugged;
-    if (h.mob != null) {
-      out.mob += h.mob;
-      out.mobKnown = true;
-    } else {
-      out.unsplit += h.used;
-    }
+    out.mob += h.mob;
+    out.unsplit += h.unsplit;
+    if (h.split) out.mobKnown = true;
     h.apps.forEach(a => {
       const rec = apps.get(a.key) || { name: a.name, pkg: a.pkg, all: 0, mob: 0 };
       rec.all += a.all;
