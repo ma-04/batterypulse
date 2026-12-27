@@ -29,6 +29,8 @@ public class BatteryCollector {
         if (ShizukuCollector.hasPermission()) {
             try {
                 return ShizukuCollector.capture();
+            } catch (InterruptedException e) {
+                throw e;   // cancelled, so don't fall back to DUMP
             } catch (Exception e) {
                 shizukuErr = e;
             }
