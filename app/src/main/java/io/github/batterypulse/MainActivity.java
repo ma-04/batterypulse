@@ -10,6 +10,7 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.format.DateUtils;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -21,6 +22,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,6 +42,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.snackbar.Snackbar;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -47,18 +52,18 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
-import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 
+import io.github.batterypulse.capture.AutoCapture;
+import io.github.batterypulse.capture.CaptureLog;
+import io.github.batterypulse.capture.CaptureRunner;
 import io.github.batterypulse.collector.BatteryCollector;
-import io.github.batterypulse.collector.RawCapture;
 import io.github.batterypulse.collector.ShizukuCollector;
-import io.github.batterypulse.parser.BatteryStatsParser;
 import io.github.batterypulse.report.ReportRenderer;
 import io.github.batterypulse.storage.SnapshotStore;
 import rikka.shizuku.Shizuku;
@@ -78,15 +83,45 @@ public class MainActivity extends AppCompatActivity {
     private MaterialButton btnCapture;
     private TextView tvCollectorStatus;
     private TextView tvGrantAction;
+    private TextView tvLastFailure;
     private ProgressBar progressBar;
     private WebView webView;
 
-    private static volatile String lastDeviceSubtitle =
-            Build.MANUFACTURER + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE;
-    // Static because the activity can be recreated, for example by a theme change, mid-capture.
-    private static boolean capturing = false;
-    private static WeakReference<MainActivity> current = new WeakReference<>(null);
+    /** The {@link CaptureRunner#savedCount()} that the report on screen includes. */
+    private int shownCount = -1;
     private int renderCrashCount = 0;
+
+    private final CaptureRunner.Observer captureObserver = new CaptureRunner.Observer() {
+        @Override
+        public void onCaptureStarted() {
+            showCapturing();
+        }
+
+        @Override
+        public void onCaptureFinished(CaptureRunner.Result result) {
+            showCapturing();
+            showLastFailure();
+            if (result.auto) {
+                // Reloading would interrupt someone reading the report, so let them choose.
+                if (result.snapshot != null) {
+                    Snackbar.make(webView, "Auto capture saved", Snackbar.LENGTH_LONG)
+                            .setAction("Refresh", v -> refreshReport())
+                            .show();
+                }
+            } else if (result.snapshot != null) {
+                refreshReport();
+                JSONObject snap = result.snapshot;
+                Toast.makeText(
+                        MainActivity.this,
+                        "Captured via " + snap.optString("source") + " (" + snap.optDouble("on_battery_h")
+                                + "h · " + snap.optInt("discharge_mah") + " mAh)",
+                        Toast.LENGTH_LONG
+                ).show();
+            } else {
+                showError("Capture failed: " + result.error);
+            }
+        }
+    };
 
     private final Shizuku.OnRequestPermissionResultListener shizukuPermListener =
             (requestCode, grantResult) -> runOnUiIfAlive(() -> {
@@ -167,6 +202,7 @@ public class MainActivity extends AppCompatActivity {
         btnCapture = findViewById(R.id.btnCapture);
         tvCollectorStatus = findViewById(R.id.tvCollectorStatus);
         tvGrantAction = findViewById(R.id.tvGrantAction);
+        tvLastFailure = findViewById(R.id.tvLastFailure);
         progressBar = findViewById(R.id.progressBar);
         webView = findViewById(R.id.webView);
 
@@ -174,15 +210,23 @@ public class MainActivity extends AppCompatActivity {
 
         btnCapture.setOnClickListener(v -> startCapture());
         tvGrantAction.setOnClickListener(v -> handleSetupAction());
+        tvLastFailure.setOnClickListener(v -> showCaptureLog());
 
         Shizuku.addRequestPermissionResultListener(shizukuPermListener);
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
         Shizuku.addBinderDeadListener(binderDeadListener);
 
-        current = new WeakReference<>(this);
+        CaptureRunner.setObserver(captureObserver);
+        AutoCapture.arm(this);
         showCapturing();
         updateCollectorStatus();
-        refreshReport();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        showLastFailure();
+        if (shownCount != CaptureRunner.savedCount()) refreshReport();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -249,6 +293,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        CaptureRunner.removeObserver(captureObserver);
         Shizuku.removeRequestPermissionResultListener(shizukuPermListener);
         Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(binderDeadListener);
@@ -276,9 +321,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        menu.findItem(R.id.action_auto_capture).setTitle(
+                getString(R.string.menu_auto_capture) + ": " + intervalLabel(AutoCapture.intervalMin(this)));
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         int id = item.getItemId();
-        if (id == R.id.action_import_json) {
+        if (id == R.id.action_auto_capture) {
+            showAutoCaptureDialog();
+            return true;
+        } else if (id == R.id.action_capture_log) {
+            showCaptureLog();
+            return true;
+        } else if (id == R.id.action_import_json) {
             launchImportPicker();
             return true;
         } else if (id == R.id.action_share_html) {
@@ -402,7 +460,7 @@ public class MainActivity extends AppCompatActivity {
     private void showSetupDialog() {
         if (isFinishing() || isDestroyed()) return;
         BatteryCollector.Status status = BatteryCollector.checkStatus(this);
-        String msg = "BatteryPulse is strictly read-only, runs zero background services, and requests no network permission.\n\n"
+        String msg = "BatteryPulse is strictly read-only, runs in the background only if you turn on auto capture, and requests no network permission.\n\n"
                 + "Option 1 (Recommended): Shizuku\n"
                 + "• Start Shizuku and grant BatteryPulse access for full dumpsys batterystats + SDHMS parity.\n\n"
                 + "Option 2 (Fallback): One-time ADB DUMP grant\n"
@@ -429,71 +487,111 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startCapture() {
-        if (capturing || isFinishing() || isDestroyed()) return;
+        if (CaptureRunner.isRunning() || isFinishing() || isDestroyed()) return;
         BatteryCollector.Status status = BatteryCollector.checkStatus(this);
         if (status == BatteryCollector.Status.SHIZUKU_NEEDS_PERMISSION) {
+            logNotReady("Shizuku permission not granted.");
             requestShizukuPermission();
             return;
         }
         if (status == BatteryCollector.Status.SETUP_REQUIRED) {
+            logNotReady("Shizuku isn't running and DUMP isn't granted.");
             showSetupDialog();
             return;
         }
 
-        capturing = true;
-        showCapturing();
-
-        Context appCtx = getApplicationContext();
-        ioExecutor.execute(() -> {
-            try {
-                RawCapture raw = BatteryCollector.capture(appCtx);
-                String subtitle = BatteryStatsParser.extractDeviceSubtitle(appCtx, raw.batteryInfo);
-                lastDeviceSubtitle = subtitle;
-                JSONObject snap = BatteryStatsParser.parse(appCtx, raw);
-                store.upsert(snap);
-                JSONArray all = store.loadAll();
-                checkStoreWarning();
-                String html = ReportRenderer.renderHtml(appCtx, all, subtitle);
-                finishCapture(activity -> {
-                    activity.loadHtmlIntoWebView(html);
-                    Toast.makeText(
-                            activity,
-                            "Captured via " + raw.source + " (" + snap.optDouble("on_battery_h") + "h · "
-                                    + snap.optInt("discharge_mah") + " mAh)",
-                            Toast.LENGTH_LONG
-                    ).show();
-                });
-            } catch (Throwable t) {
-                finishCapture(activity -> activity.showError("Capture failed: " + errorMessage(t)));
-            }
-        });
+        CaptureRunner.start(this, false, null);
     }
 
-    /** Reports the result on whichever activity is showing now, not the one that started it. */
-    private void finishCapture(Consumer<MainActivity> report) {
-        runOnUiThread(() -> {
-            capturing = false;
-            if (!isDestroyed()) showCapturing();
-            MainActivity activity = current.get();
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-            activity.showCapturing();
-            report.accept(activity);
-        });
+    private void logNotReady(String message) {
+        new CaptureLog(this).recordFailure(false, message);
+        showLastFailure();
+    }
+
+    private void showLastFailure() {
+        CaptureLog.Failure failure = new CaptureLog(this).latestFailure();
+        tvLastFailure.setVisibility(failure != null ? View.VISIBLE : View.GONE);
+        if (failure != null) tvLastFailure.setText("Last capture failed: " + describe(failure));
+    }
+
+    private String describe(CaptureLog.Failure failure) {
+        return DateUtils.formatDateTime(this, failure.timeMs,
+                DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_ALL)
+                + " (" + (failure.auto ? "auto" : "manual") + ")\n" + failure.message;
+    }
+
+    private void showCaptureLog() {
+        List<CaptureLog.Failure> failures = new CaptureLog(this).failures();
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("Failed Captures")
+                .setPositiveButton("Close", null);
+        if (failures.isEmpty()) {
+            b.setMessage("No failed captures.");
+        } else {
+            StringBuilder text = new StringBuilder();
+            for (CaptureLog.Failure f : failures) {
+                if (text.length() > 0) text.append("\n\n");
+                text.append(describe(f));
+            }
+            b.setMessage(text);
+            b.setNegativeButton("Clear Log", (d, w) -> {
+                new CaptureLog(this).clear();
+                showLastFailure();
+            });
+        }
+        b.show();
+    }
+
+    private static String intervalLabel(int minutes) {
+        if (minutes <= 0) return "Off";
+        if (minutes < 60) return "Every " + minutes + " minutes";
+        return minutes == 60 ? "Every hour" : "Every " + minutes / 60 + " hours";
+    }
+
+    private void showAutoCaptureDialog() {
+        int[] intervals = AutoCapture.INTERVALS_MIN;
+        String[] labels = new String[intervals.length];
+        int[] picked = {0};
+        for (int i = 0; i < intervals.length; i++) {
+            labels[i] = intervalLabel(intervals[i]);
+            if (intervals[i] == AutoCapture.intervalMin(this)) picked[0] = i;
+        }
+        CheckBox dontWake = new MaterialCheckBox(this);
+        dontWake.setText(R.string.auto_capture_dont_wake);
+        dontWake.setChecked(!AutoCapture.mayWakePhone(this));
+        FrameLayout frame = new FrameLayout(this);
+        int pad = Math.round(18 * getResources().getDisplayMetrics().density);
+        frame.setPadding(pad, 0, pad, 0);
+        frame.addView(dontWake);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.menu_auto_capture)
+                .setSingleChoiceItems(labels, picked[0], (d, which) -> picked[0] = which)
+                .setView(frame)
+                .setPositiveButton("Save", (d, w) -> {
+                    int minutes = intervals[picked[0]];
+                    AutoCapture.configure(this, minutes, !dontWake.isChecked());
+                    Toast.makeText(this, "Auto capture: " + intervalLabel(minutes), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void showCapturing() {
+        boolean capturing = CaptureRunner.isRunning();
         btnCapture.setEnabled(!capturing);
         btnCapture.setText(capturing ? R.string.capturing : R.string.capture_now);
         progressBar.setVisibility(capturing ? View.VISIBLE : View.GONE);
     }
 
     private void refreshReport() {
+        shownCount = CaptureRunner.savedCount();
         Context appCtx = getApplicationContext();
         ioExecutor.execute(() -> {
             try {
                 JSONArray all = store.loadAll();
                 checkStoreWarning();
-                String html = ReportRenderer.renderHtml(appCtx, all, lastDeviceSubtitle);
+                String html = ReportRenderer.renderHtml(appCtx, all, CaptureRunner.deviceSubtitle());
                 runOnUiIfAlive(() -> loadHtmlIntoWebView(html));
             } catch (Throwable t) {
                 showError("Failed to render report: " + errorMessage(t));
@@ -518,7 +616,7 @@ public class MainActivity extends AppCompatActivity {
                 int count = store.importFromJsonString(text);
                 JSONArray all = store.loadAll();
                 checkStoreWarning();
-                String html = ReportRenderer.renderHtml(appCtx, all, lastDeviceSubtitle);
+                String html = ReportRenderer.renderHtml(appCtx, all, CaptureRunner.deviceSubtitle());
                 runOnUiIfAlive(() -> {
                     progressBar.setVisibility(View.GONE);
                     loadHtmlIntoWebView(html);
@@ -543,7 +641,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 JSONArray all = store.loadAll();
                 checkStoreWarning();
-                String html = ReportRenderer.renderHtml(appCtx, all, lastDeviceSubtitle);
+                String html = ReportRenderer.renderHtml(appCtx, all, CaptureRunner.deviceSubtitle());
                 if (html == null || html.isEmpty()) {
                     throw new IllegalStateException("Rendered HTML report is empty.");
                 }
@@ -561,7 +659,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 JSONArray all = store.loadAll();
                 checkStoreWarning();
-                String html = ReportRenderer.renderHtml(appCtx, all, lastDeviceSubtitle);
+                String html = ReportRenderer.renderHtml(appCtx, all, CaptureRunner.deviceSubtitle());
                 if (html == null || html.isEmpty()) {
                     throw new IllegalStateException("Rendered HTML report is empty.");
                 }

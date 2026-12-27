@@ -2,6 +2,14 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_auto_capture"
+        android:title="@string/menu_auto_capture"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_capture_log"
+        android:title="@string/menu_capture_log"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_import_json"
         android:title="@string/menu_import_json"
         app:showAsAction="never" />
