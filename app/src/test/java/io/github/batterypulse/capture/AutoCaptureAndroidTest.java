@@ -5,8 +5,12 @@ import android.app.Application;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.Intent;
+import android.content.pm.ResolveInfo;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -22,8 +26,10 @@ import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm;
 import org.robolectric.shadows.ShadowDialog;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.github.batterypulse.BatteryPulseApp;
 import io.github.batterypulse.MainActivity;
 import io.github.batterypulse.R;
 
@@ -138,13 +144,94 @@ public class AutoCaptureAndroidTest {
         shadowOf(activity).clickMenuItem(R.id.action_auto_capture);
         shadowOf(Looper.getMainLooper()).idle();
         AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
-        dialog.getListView().performItemClick(dialog.getListView(), 3, 3);
+        RadioButton hourly = findText(dialog.getWindow().getDecorView(), RadioButton.class, "Every hour");
+        hourly.performClick();
+        CheckBox dontWake = findText(dialog.getWindow().getDecorView(), CheckBox.class, "Don't wake");
+        assertTrue(dontWake.isChecked());
+        dontWake.performClick();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         shadowOf(Looper.getMainLooper()).idle();
 
         assertEquals(60, AutoCapture.intervalMin(app));
-        assertFalse(AutoCapture.mayWakePhone(app));
+        assertTrue(AutoCapture.mayWakePhone(app));
         assertEquals(1, alarms().size());
         activity.finish();
+    }
+
+    private static <T extends TextView> T findText(View root, Class<T> type, String prefix) {
+        if (type.isInstance(root) && type.cast(root).getText().toString().startsWith(prefix)) return type.cast(root);
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                T found = findText(group.getChildAt(i), type, prefix);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private AutoCaptureJob startJob() {
+        AutoCaptureJob job = Robolectric.buildService(AutoCaptureJob.class).create().get();
+        assertTrue(job.onStartJob(null));
+        assertTrue(CaptureRunner.isRunning());
+        return job;
+    }
+
+    @Test
+    public void manifestReceivesRebootsAndUpdates() {
+        for (String action : new String[]{Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED}) {
+            List<ResolveInfo> found = app.getPackageManager()
+                    .queryBroadcastReceivers(new Intent(action).setPackage(app.getPackageName()), 0);
+            assertTrue(action, found.stream().anyMatch(
+                    r -> r.activityInfo.name.equals(AutoCaptureReceiver.class.getName())));
+        }
+    }
+
+    @Test
+    public void stoppedJobEndsTheCaptureAndLogsItOnce() throws Exception {
+        new CaptureLog(app).clear();
+        AutoCapture.configure(app, 15, false);
+        AutoCaptureJob job = startJob();
+        assertFalse(job.onStopJob(null));
+
+        assertFalse("Capture Now must work again", CaptureRunner.isRunning());
+        runAutoCapture();   // runs after the cancelled one has ended
+        List<CaptureLog.Failure> failures = new CaptureLog(app).failures();
+        assertEquals(2, failures.size());
+        assertTrue(failures.get(0).message.contains("No collector ready"));
+        assertTrue(failures.get(1).message.contains("Android stopped"));
+    }
+
+    @Test
+    public void turningAutoCaptureOffMidCaptureIsNotAFailure() {
+        new CaptureLog(app).clear();
+        AutoCapture.configure(app, 15, false);
+        AutoCaptureJob job = startJob();
+        AutoCapture.configure(app, 0, false);
+        job.onStopJob(null);
+        assertFalse(CaptureRunner.isRunning());
+        assertTrue(new CaptureLog(app).failures().isEmpty());
+        new CaptureLog(app).recordInterrupted();
+        assertTrue(new CaptureLog(app).failures().isEmpty());
+    }
+
+    @Test
+    public void dueAlarmLeavesARunningCaptureAlone() {
+        AutoCapture.configure(app, 15, false);
+        AutoCaptureJob job = startJob();
+        new AutoCaptureReceiver().onReceive(app, new Intent(AutoCaptureReceiver.ACTION_DUE));
+        assertNull(job());
+        assertEquals(1, alarms().size());
+        job.onStopJob(null);
+    }
+
+    @Test
+    public void reportCanLoadDuringACapture() throws Exception {
+        AutoCapture.configure(app, 15, false);
+        AutoCaptureJob job = startJob();
+        // The capture waits 5 seconds for Shizuku here.
+        BatteryPulseApp.getIoExecutor().submit(() -> { }).get(2, TimeUnit.SECONDS);
+        assertTrue(CaptureRunner.isRunning());
+        job.onStopJob(null);
     }
 }

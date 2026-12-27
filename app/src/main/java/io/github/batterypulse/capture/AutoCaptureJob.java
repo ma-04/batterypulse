@@ -13,10 +13,8 @@ public class AutoCaptureJob extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        // The capture may still finish, which clears this. Turning auto capture off isn't a failure.
-        if (CaptureRunner.isRunning() && AutoCapture.intervalMin(this) > 0) {
-            new CaptureLog(this).recordFailure(true, "Android stopped the capture before it finished.");
-        }
+        boolean turnedOff = AutoCapture.intervalMin(this) <= 0;
+        CaptureRunner.stopAuto(this, turnedOff ? null : "Android stopped the capture before it finished.");
         return false;
     }
 }

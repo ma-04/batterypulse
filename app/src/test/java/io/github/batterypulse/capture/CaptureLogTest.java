@@ -58,6 +58,40 @@ public class CaptureLogTest {
     }
 
     @Test
+    public void captureThatNeverEndedIsLoggedOnce() {
+        new CaptureLog(file).recordStart(true);
+        assertNull(new CaptureLog(file).latestFailure());
+
+        new CaptureLog(file).recordInterrupted();
+        new CaptureLog(file).recordInterrupted();
+        assertEquals(1, new CaptureLog(file).failures().size());
+        assertTrue(new CaptureLog(file).latestFailure().auto);
+    }
+
+    @Test
+    public void captureThatEndedIsNotLoggedAsInterrupted() {
+        CaptureLog log = new CaptureLog(file);
+        log.recordStart(true);
+        log.recordSuccess();
+        log.recordInterrupted();
+        log.recordStart(false);
+        log.recordFailure(false, "real reason");
+        log.recordInterrupted();
+        assertEquals(1, log.failures().size());
+        assertEquals("real reason", log.latestFailure().message);
+    }
+
+    @Test
+    public void clearingTheLogKeepsTheNoteOfARunningCapture() {
+        CaptureLog log = new CaptureLog(file);
+        log.recordStart(true);
+        log.clear();
+        assertTrue(log.failures().isEmpty());
+        log.recordInterrupted();
+        assertEquals(1, log.failures().size());
+    }
+
+    @Test
     public void unreadableLogStartsOver() throws Exception {
         Files.write(file.toPath(), "{broken".getBytes());
         CaptureLog log = new CaptureLog(file);

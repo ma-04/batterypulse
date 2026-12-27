@@ -104,6 +104,7 @@ public class DumpPermissionCollector {
         }, READ_TIMEOUT_MS, TimeUnit.MILLISECONDS);
 
         try {
+            ActiveRead.begin(in);
             String result;
             if (filterSdhms) {
                 StringBuilder sb = new StringBuilder();
@@ -144,6 +145,7 @@ public class DumpPermissionCollector {
             }
             throw e;
         } finally {
+            ActiveRead.end();
             timeoutTask.cancel(false);
             closeQuietly(in);
             closeQuietly(readEnd);

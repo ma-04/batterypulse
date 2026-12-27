@@ -80,13 +80,16 @@ public final class AutoCapture {
         if (intervalMin(context) <= 0) return;
         prefs(context).edit().putLong(KEY_LAST_DUE, System.currentTimeMillis()).apply();
         arm(context);
+        // Scheduling the job again would stop the one that is running.
+        if (CaptureRunner.isRunning()) return;
         // No deadline: one would let the job scheduler wake the phone.
         int result = context.getSystemService(JobScheduler.class).schedule(
                 new JobInfo.Builder(JOB_ID, new ComponentName(context, AutoCaptureJob.class))
                         .setMinimumLatency(0)
+                        .setPersisted(true)
                         .build());
         if (result != JobScheduler.RESULT_SUCCESS) {
-            new CaptureLog(context).recordFailure(true, "Android refused to schedule the capture.");
+            CaptureRunner.failAuto(context, "Android refused to schedule the capture.");
         }
     }
 

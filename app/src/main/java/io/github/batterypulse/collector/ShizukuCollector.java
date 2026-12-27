@@ -133,6 +133,7 @@ public class ShizukuCollector {
         }, READ_TIMEOUT_MS, TimeUnit.MILLISECONDS);
 
         try {
+            ActiveRead.begin(in);
             ByteArrayOutputStream baos = new ByteArrayOutputStream(65536);
             byte[] buf = new byte[16384];
             int total = 0;
@@ -159,6 +160,7 @@ public class ShizukuCollector {
             }
             throw e;
         } finally {
+            ActiveRead.end();
             timeoutTask.cancel(false);
             closeQuietly(in);
             closeQuietly(pfd);

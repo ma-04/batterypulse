@@ -103,6 +103,21 @@ public class SnapshotStore {
         mergeArray(incoming);
     }
 
+    /** Saves a capture made by hand. */
+    public synchronized void upsertManual(JSONObject snapshot) throws IOException, JSONException {
+        JSONObject valid = normalizeSnapshot(snapshot);
+        JSONArray existing = loadForUpdate();
+        for (int i = 0; valid != null && i < existing.length(); i++) {
+            JSONObject o = existing.getJSONObject(i);
+            // An automatic capture in the same minute has the same id, so this one replaces it.
+            if (AutoSnapshots.isAuto(o) && o.getString("id").equals(valid.getString("id"))
+                    && AutoSnapshots.sameCycle(valid, o)) {
+                AutoSnapshots.carryOver(valid, o);
+            }
+        }
+        upsert(valid);
+    }
+
     /** Saves an automatic capture in place of earlier automatic ones from the same charge cycle. */
     public synchronized void upsertAuto(JSONObject snapshot) throws IOException, JSONException {
         JSONObject valid = normalizeSnapshot(snapshot);
@@ -120,8 +135,10 @@ public class SnapshotStore {
                 kept.add(o);
             } else if (AutoSnapshots.sameCycle(valid, o)) {
                 AutoSnapshots.carryOver(valid, o);
-            } else if (!sameId) {
+            } else {
                 kept.add(o);
+                // Another cycle's capture from the same clock time, after the clock went back.
+                if (sameId) valid.put("id", o.getString("id") + "-2");
             }
         }
         kept.add(valid);

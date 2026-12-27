@@ -86,6 +86,66 @@ public class SnapshotStoreAutoTest {
     }
 
     @Test
+    public void keepsTheNightAfterItsHoursDropOut() throws Exception {
+        JSONObject night = new JSONObject().put("hours", 6).put("avg_ma", 20);
+        store.upsertAuto(snap("s1", CYCLE, new int[]{1, 60}, new int[]{8, 60})
+                .put("overnight", night).put("session_type", "overnight").put("silent_reboot", true));
+        store.upsertAuto(snap("s2", CYCLE, new int[]{9, 60}, new int[]{18, 60})
+                .put("overnight", JSONObject.NULL).put("session_type", "daytime")
+                .put("daytime", new JSONObject().put("hours", 9))
+                .put("on_battery_h", 18).put("screen_on_m", 120));
+
+        JSONObject s = store.loadAll().getJSONObject(0);
+        assertEquals(6, s.getJSONObject("overnight").getInt("hours"));
+        assertEquals("mixed", s.getString("session_type"));
+        assertTrue(s.isNull("daytime"));
+        assertTrue(s.getBoolean("silent_reboot"));
+    }
+
+    @Test
+    public void keepsTheNewerSummaryWhenNothingDroppedOut() throws Exception {
+        store.upsertAuto(snap("s1", CYCLE, new int[]{1, 60})
+                .put("overnight", new JSONObject().put("hours", 3)));
+        store.upsertAuto(snap("s2", CYCLE, new int[]{1, 60}, new int[]{2, 60})
+                .put("overnight", new JSONObject().put("hours", 5)).put("daytime", new JSONObject().put("hours", 2)));
+        JSONObject s = store.loadAll().getJSONObject(0);
+        assertEquals(5, s.getJSONObject("overnight").getInt("hours"));
+        assertEquals(2, s.getJSONObject("daytime").getInt("hours"));
+    }
+
+    @Test
+    public void manualCaptureInTheSameMinuteKeepsCarriedOverHours() throws Exception {
+        store.upsertAuto(snap("s1", CYCLE, new int[]{1, 60}, new int[]{12, 60}));
+        store.upsertManual(snap("s1", CYCLE, new int[]{12, 60}, new int[]{13, 60}));
+        JSONArray all = store.loadAll();
+        assertEquals(1, all.length());
+        assertFalse(AutoSnapshots.isAuto(all.getJSONObject(0)));
+        assertEquals("1:60 12:60 13:60", minutes(all.getJSONObject(0)));
+    }
+
+    @Test
+    public void sameClockTimeInAnotherCycleKeepsBoth() throws Exception {
+        store.upsertAuto(snap("s1", "a", new int[]{1, 60}));
+        store.upsertAuto(snap("s1", "b", new int[]{2, 60}));
+        assertEquals(2, store.loadAll().length());
+    }
+
+    @Test
+    public void hourlyRowsPreferTheFullerHourAndNeverRepeat() throws Exception {
+        JSONObject full = new JSONObject().put("hour", "12-27 03").put("covered_m", 60).put("drain_mah", 0);
+        JSONObject cut = new JSONObject().put("hour", "12-27 03").put("covered_m", 4).put("drain_mah", 2);
+        store.upsertAuto(snap("s1", CYCLE).put("hourly", new JSONArray().put(full)));
+        store.upsertAuto(snap("s2", CYCLE).put("hourly", new JSONArray().put(cut)));
+        assertEquals(60, store.loadAll().getJSONObject(0).getJSONArray("hourly").getJSONObject(0).getInt("covered_m"));
+
+        // The clock went back, so the newer capture starts earlier.
+        store.clearAll();
+        store.upsertAuto(snap("s1", CYCLE, new int[]{9, 60}, new int[]{10, 60}));
+        store.upsertAuto(snap("s2", CYCLE, new int[]{8, 60}, new int[]{9, 60}, new int[]{10, 60}));
+        assertEquals(3, store.loadAll().getJSONObject(0).getJSONArray("hourly").length());
+    }
+
+    @Test
     public void keepsSamsungOnlyCaptureOfTheNightBefore() throws Exception {
         store.upsertAuto(snap("s1", CYCLE).put("is_sdhms_only", true));
         store.upsertAuto(snap("s2", CYCLE, new int[]{8, 60}));
