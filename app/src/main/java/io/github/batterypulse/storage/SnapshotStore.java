@@ -39,6 +39,7 @@ public class SnapshotStore {
 
     private final File storeFile;
     private String lastWarning;
+    private boolean unreadable;
 
     public SnapshotStore(Context context) {
         Context appCtx = context.getApplicationContext();
@@ -60,6 +61,7 @@ public class SnapshotStore {
     }
 
     public synchronized JSONArray loadAll() {
+        unreadable = false;
         File backupFile = new File(storeFile.getPath() + ".bak");
         if (!storeFile.exists() && !backupFile.exists()) {
             return new JSONArray();
@@ -85,6 +87,7 @@ public class SnapshotStore {
             quarantineCorruptStore(e);
             return new JSONArray();
         } catch (IOException e) {
+            unreadable = true;
             lastWarning = "Unable to read snapshot store (" + e.getMessage() + "); existing file left untouched.";
             return new JSONArray();
         }
@@ -98,6 +101,31 @@ public class SnapshotStore {
         JSONArray incoming = new JSONArray();
         incoming.put(valid);
         mergeArray(incoming);
+    }
+
+    /** Saves an automatic capture in place of earlier automatic ones from the same charge cycle. */
+    public synchronized void upsertAuto(JSONObject snapshot) throws IOException, JSONException {
+        JSONObject valid = normalizeSnapshot(snapshot);
+        if (valid == null) {
+            throw new JSONException("Snapshot must be a JSON object with a non-empty string 'id'.");
+        }
+        AutoSnapshots.mark(valid);
+        JSONArray existing = loadForUpdate();
+        List<JSONObject> kept = new ArrayList<>();
+        for (int i = existing.length() - 1; i >= 0; i--) {
+            JSONObject o = existing.getJSONObject(i);
+            boolean sameId = valid.getString("id").equals(o.getString("id"));
+            if (!AutoSnapshots.isAuto(o)) {
+                if (sameId) return;   // captured by hand within the same minute
+                kept.add(o);
+            } else if (AutoSnapshots.sameCycle(valid, o)) {
+                AutoSnapshots.carryOver(valid, o);
+            } else if (!sameId) {
+                kept.add(o);
+            }
+        }
+        kept.add(valid);
+        saveSorted(kept);
     }
 
     public synchronized int importFromJsonString(String jsonText) throws IOException, JSONException {
@@ -158,10 +186,7 @@ public class SnapshotStore {
     }
 
     private int mergeArray(JSONArray incoming) throws IOException, JSONException {
-        JSONArray existing = loadAll();
-        if (storeFile.exists() && lastWarning != null) {
-            throw new IOException("Refusing to overwrite unreadable snapshot store: " + lastWarning);
-        }
+        JSONArray existing = loadForUpdate();
         Map<String, JSONObject> byId = new LinkedHashMap<>();
         for (int i = 0; i < existing.length(); i++) {
             JSONObject o = normalizeSnapshot(existing.optJSONObject(i));
@@ -180,14 +205,26 @@ public class SnapshotStore {
         if (addedOrUpdated == 0) {
             return 0;
         }
-        List<JSONObject> sorted = new ArrayList<>(byId.values());
+        saveSorted(new ArrayList<>(byId.values()));
+        return addedOrUpdated;
+    }
+
+    private JSONArray loadForUpdate() throws IOException {
+        JSONArray existing = loadAll();
+        // Not based on lastWarning: with no screen open to show it, it can outlive the problem.
+        if (unreadable) {
+            throw new IOException("Refusing to overwrite unreadable snapshot store: " + lastWarning);
+        }
+        return existing;
+    }
+
+    private void saveSorted(List<JSONObject> sorted) throws IOException {
         Collections.sort(sorted, (a, b) -> a.optString("id").compareTo(b.optString("id")));
         JSONArray out = new JSONArray();
         for (JSONObject o : sorted) {
             out.put(o);
         }
         save(out);
-        return addedOrUpdated;
     }
 
     private void save(JSONArray arr) throws IOException {
@@ -229,6 +266,7 @@ public class SnapshotStore {
             lastWarning = "Corrupt snapshot store was quarantined to " + quarantined.getName()
                     + " (" + reason + "). Starting with an empty history.";
         } else {
+            unreadable = true;
             lastWarning = "Snapshot store could not be read (" + reason
                     + ") and could not be quarantined; existing file was left untouched.";
         }

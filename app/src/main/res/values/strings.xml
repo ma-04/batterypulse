@@ -3,6 +3,9 @@
     <string name="app_name">BatteryPulse</string>
     <string name="capture_now">Capture Now</string>
     <string name="capturing">Capturing…</string>
+    <string name="menu_auto_capture">Auto Capture</string>
+    <string name="menu_capture_log">Capture Log</string>
+    <string name="auto_capture_dont_wake">Don\'t wake the phone. Capture only when the screen is on or something else has woken it.</string>
     <string name="menu_import_json">Import Snapshots (JSON)</string>
     <string name="menu_share_html">Share HTML Report</string>
     <string name="menu_save_html">Save HTML Report</string>
