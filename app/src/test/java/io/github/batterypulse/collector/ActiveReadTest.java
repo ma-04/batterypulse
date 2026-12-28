@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class ActiveReadTest {
@@ -40,6 +41,17 @@ public class ActiveReadTest {
         public synchronized void close() {
             closed = true;
             notifyAll();
+        }
+    }
+
+    @Test
+    public void cancellingBeforeAReadStopsItFromStarting() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(InterruptedException.class, () -> ActiveRead.begin(new BlockedStream()));
+        } finally {
+            ActiveRead.end();
+            assertTrue(Thread.interrupted());   // also clears it for the next test
         }
     }
 

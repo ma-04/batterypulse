@@ -48,7 +48,7 @@ public final class CaptureRunner {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     // Not the app's shared IO thread, so the report can load while a capture runs.
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+    static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "BatteryPulse-Capture");
         t.setDaemon(true);
         return t;

@@ -42,7 +42,7 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {29, 34})
+@Config(sdk = {29, 34, 35})
 public class AutoCaptureAndroidTest {
 
     private Application app;
@@ -75,6 +75,12 @@ public class AutoCaptureAndroidTest {
             shadowOf(Looper.getMainLooper()).idle();
         }
         assertTrue(done.get());
+    }
+
+    /** Fails if a cancelled capture is still in its 5 second wait for Shizuku. */
+    private static void awaitCancelledCapture() throws Exception {
+        CaptureRunner.EXECUTOR.submit(() -> { }).get(3, TimeUnit.SECONDS);
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     @Test
@@ -202,7 +208,9 @@ public class AutoCaptureAndroidTest {
         assertFalse(job.onStopJob(null));
 
         assertFalse("Capture Now must work again", CaptureRunner.isRunning());
-        runAutoCapture();   // runs after the cancelled one has ended
+        awaitCancelledCapture();
+        assertEquals(1, new CaptureLog(app).failures().size());
+        runAutoCapture();
         List<CaptureLog.Failure> failures = new CaptureLog(app).failures();
         assertEquals(2, failures.size());
         assertTrue(failures.get(0).message.contains("No collector ready"));
@@ -210,13 +218,14 @@ public class AutoCaptureAndroidTest {
     }
 
     @Test
-    public void turningAutoCaptureOffMidCaptureIsNotAFailure() {
+    public void turningAutoCaptureOffMidCaptureIsNotAFailure() throws Exception {
         new CaptureLog(app).clear();
         AutoCapture.configure(app, 15, false);
         AutoCaptureJob job = startJob();
         AutoCapture.configure(app, 0, false);
         job.onStopJob(null);
         assertFalse(CaptureRunner.isRunning());
+        awaitCancelledCapture();
         assertTrue(new CaptureLog(app).failures().isEmpty());
         new CaptureLog(app).recordInterrupted();
         assertTrue(new CaptureLog(app).failures().isEmpty());
@@ -225,10 +234,13 @@ public class AutoCaptureAndroidTest {
     @Test
     public void dueAlarmLeavesARunningCaptureAlone() {
         AutoCapture.configure(app, 15, false);
+        app.getSystemService(AlarmManager.class).cancel(alarms().get(0).operation);
+        assertTrue(alarms().isEmpty());
         AutoCaptureJob job = startJob();
         new AutoCaptureReceiver().onReceive(app, new Intent(AutoCaptureReceiver.ACTION_DUE));
         assertNull(job());
-        assertEquals(1, alarms().size());
+        assertTrue(CaptureRunner.isRunning());
+        assertEquals("the next alarm must still be set", 1, alarms().size());
         job.onStopJob(null);
     }
 
@@ -238,6 +250,7 @@ public class AutoCaptureAndroidTest {
         AutoCaptureJob job = startJob();
         // The capture waits 5 seconds for Shizuku here.
         BatteryPulseApp.getIoExecutor().submit(() -> { }).get(2, TimeUnit.SECONDS);
+        shadowOf(Looper.getMainLooper()).idle();   // would deliver the result of a finished capture
         assertTrue(CaptureRunner.isRunning());
         job.onStopJob(null);
     }

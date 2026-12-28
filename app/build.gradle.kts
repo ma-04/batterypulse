@@ -90,9 +90,23 @@ val copyRobolectricAndroid by tasks.registering(Sync::class) {
     into(robolectricJars)
 }
 tasks.withType<Test>().configureEach {
-    dependsOn(copyRobolectricAndroid)
+    // An input, not just a dependency, so that changing a version runs the tests again.
+    inputs.files(copyRobolectricAndroid).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.path)
+    // Lets the CI log show exactly which tests ran.
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+    afterSuite(KotlinClosure2<TestDescriptor, TestResult, Unit>({ suite, result ->
+        if (suite.parent == null) {
+            logger.lifecycle(
+                "Tests: ${result.testCount} run, ${result.successfulTestCount} passed, " +
+                        "${result.failedTestCount} failed, ${result.skippedTestCount} skipped"
+            )
+        }
+    }))
 }
 
 dependencies {
