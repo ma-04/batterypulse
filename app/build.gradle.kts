@@ -72,9 +72,14 @@ android {
 }
 
 // Robolectric downloads Android itself while tests run, without retries. Let Gradle fetch and cache
-// it instead. The versions belong to the Robolectric version and the SDKs named in the tests.
+// it instead. These are the SDKs named in the tests, plus the newest one that this Robolectric
+// version supports, which it always loads.
 // Each version needs its own configuration, or Gradle would keep only the newest.
-val robolectricAndroid = listOf("10-robolectric-5803371-i7", "14-robolectric-10818077-i7").map {
+val robolectricAndroid = listOf(
+    "10-robolectric-5803371-i7",
+    "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7"
+).map {
     configurations.detachedConfiguration(
         dependencies.create("org.robolectric:android-all-instrumented:$it")
     ).apply { isTransitive = false }
