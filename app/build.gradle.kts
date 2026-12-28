@@ -71,6 +71,20 @@ android {
     }
 }
 
+// Robolectric downloads Android itself while tests run, without retries. Let Gradle fetch and cache
+// it instead. The versions belong to the Robolectric version and the SDKs named in the tests.
+val robolectricAndroid: Configuration by configurations.creating { isTransitive = false }
+val robolectricJars = layout.buildDirectory.dir("robolectric")
+val copyRobolectricAndroid by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(robolectricJars)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.path)
+}
+
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core:1.15.0")
@@ -80,6 +94,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricAndroid("org.robolectric:android-all-instrumented:10-robolectric-5803371-i7")
+    robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
