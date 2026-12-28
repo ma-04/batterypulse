@@ -61,10 +61,12 @@ public class DumpPermissionCollector {
         return new RawCapture("DUMP", bs, "", sdhms, "", bat);
     }
 
-    private static String dumpServiceSafe(String serviceName, String[] args, boolean filterSdhms) {
+    private static String dumpServiceSafe(String serviceName, String[] args, boolean filterSdhms)
+            throws InterruptedException {
         try {
             return dumpService(serviceName, args, filterSdhms);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            ActiveRead.throwIfCancelled();
             return "";
         }
     }
@@ -104,6 +106,7 @@ public class DumpPermissionCollector {
         }, READ_TIMEOUT_MS, TimeUnit.MILLISECONDS);
 
         try {
+            ActiveRead.begin(in);
             String result;
             if (filterSdhms) {
                 StringBuilder sb = new StringBuilder();
@@ -144,6 +147,7 @@ public class DumpPermissionCollector {
             }
             throw e;
         } finally {
+            ActiveRead.end();
             timeoutTask.cancel(false);
             closeQuietly(in);
             closeQuietly(readEnd);

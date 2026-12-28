@@ -209,15 +209,7 @@ public class BatteryStatsParser {
             }
         }
 
-        String sessionType;
-        if (overnight != null && (isSdhmsOnly
-                || (tobH > 0 && overnight.optDouble("hours", 0) / tobH >= 0.70 && scrOnM < 20.0))) {
-            sessionType = "overnight";
-        } else if (overnight == null) {
-            sessionType = "daytime";
-        } else {
-            sessionType = "mixed";
-        }
+        String sessionType = sessionType(overnight, isSdhmsOnly, tobH, scrOnM);
 
         JSONArray topApps = new JSONArray();
         JSONObject sfSummary = new JSONObject();
@@ -288,6 +280,13 @@ public class BatteryStatsParser {
         snap.put("top_wls", topWls);
         snap.put("top_wakes", topWakes);
         return snap;
+    }
+
+    public static String sessionType(JSONObject overnight, boolean sdhmsOnly, double onBatteryH, double screenOnM) {
+        if (overnight == null) return "daytime";
+        boolean mostlyNight = onBatteryH > 0 && overnight.optDouble("hours", 0) / onBatteryH >= 0.70
+                && screenOnM < 20.0;
+        return sdhmsOnly || mostlyNight ? "overnight" : "mixed";
     }
 
     /** Per-hour use for the Usage screen, plus the names of the apps that appear in it. */
@@ -787,6 +786,7 @@ public class BatteryStatsParser {
             row.put("rate_ma", rate);
             row.put("scr_on_m", round1(scrOnM));
             row.put("off_awk_m", round1(b.offAwkS / 60.0));
+            row.put("covered_m", round1(b.totS / 60.0));
             row.put("off_awk_pct", awkPct);
             row.put("cnss", b.cnss);
             row.put("u150", b.u150);

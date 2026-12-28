@@ -22,10 +22,12 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Local JSON store for parsed battery snapshots (zero bundled personal data).
@@ -103,28 +105,62 @@ public class SnapshotStore {
         mergeArray(incoming);
     }
 
+    /** Saves a capture made by hand, in place of any other from the same minute and charge cycle. */
+    public synchronized void upsertManual(JSONObject snapshot) throws IOException, JSONException {
+        JSONObject valid = requireValid(snapshot);
+        List<JSONObject> kept = new ArrayList<>();
+        JSONArray existing = loadForUpdate();
+        for (int i = 0; i < existing.length(); i++) {
+            JSONObject o = existing.getJSONObject(i);
+            if (!sameId(valid, o) || !AutoSnapshots.sameCycle(valid, o)) {
+                kept.add(o);
+            } else if (AutoSnapshots.isAuto(o)) {
+                AutoSnapshots.carryOver(valid, o);
+            }
+        }
+        saveWithUniqueId(kept, valid);
+    }
+
     /** Saves an automatic capture in place of earlier automatic ones from the same charge cycle. */
     public synchronized void upsertAuto(JSONObject snapshot) throws IOException, JSONException {
+        JSONObject valid = requireValid(snapshot);
+        AutoSnapshots.mark(valid);
+        List<JSONObject> kept = new ArrayList<>();
+        JSONArray existing = loadForUpdate();
+        for (int i = existing.length() - 1; i >= 0; i--) {
+            JSONObject o = existing.getJSONObject(i);
+            if (!AutoSnapshots.sameCycle(valid, o)) {
+                kept.add(o);
+            } else if (AutoSnapshots.isAuto(o)) {
+                AutoSnapshots.carryOver(valid, o);
+            } else if (sameId(valid, o)) {
+                return;   // captured by hand within the same minute
+            } else {
+                kept.add(o);
+            }
+        }
+        saveWithUniqueId(kept, valid);
+    }
+
+    private static JSONObject requireValid(JSONObject snapshot) throws JSONException {
         JSONObject valid = normalizeSnapshot(snapshot);
         if (valid == null) {
             throw new JSONException("Snapshot must be a JSON object with a non-empty string 'id'.");
         }
-        AutoSnapshots.mark(valid);
-        JSONArray existing = loadForUpdate();
-        List<JSONObject> kept = new ArrayList<>();
-        for (int i = existing.length() - 1; i >= 0; i--) {
-            JSONObject o = existing.getJSONObject(i);
-            boolean sameId = valid.getString("id").equals(o.getString("id"));
-            if (!AutoSnapshots.isAuto(o)) {
-                if (sameId) return;   // captured by hand within the same minute
-                kept.add(o);
-            } else if (AutoSnapshots.sameCycle(valid, o)) {
-                AutoSnapshots.carryOver(valid, o);
-            } else if (!sameId) {
-                kept.add(o);
-            }
-        }
-        kept.add(valid);
+        return valid;
+    }
+
+    private static boolean sameId(JSONObject a, JSONObject b) throws JSONException {
+        return a.getString("id").equals(b.getString("id"));
+    }
+
+    /** Ids are clock times, which repeat across charge cycles when the clock goes back. */
+    private void saveWithUniqueId(List<JSONObject> kept, JSONObject added) throws IOException, JSONException {
+        Set<String> used = new HashSet<>();
+        for (JSONObject o : kept) used.add(o.getString("id"));
+        String base = added.getString("id");
+        for (int n = 2; used.contains(added.getString("id")); n++) added.put("id", base + "-" + n);
+        kept.add(added);
         saveSorted(kept);
     }
 

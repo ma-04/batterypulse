@@ -4,7 +4,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Set;
+
+import io.github.batterypulse.parser.BatteryStatsParser;
 
 /**
  * Keeps one automatic snapshot per charge cycle. Battery stats are running totals since the last
@@ -37,7 +41,16 @@ final class AutoSnapshots {
     }
 
     static void carryOver(JSONObject newer, JSONObject older) throws JSONException {
-        newer.put("hourly", mergeHourly(array(newer, "hourly"), array(older, "hourly")));
+        JSONArray hourly = array(newer, "hourly");
+        Object first = hourly.opt(0);
+        JSONArray merged = mergeHourly(hourly, array(older, "hourly"));
+        // Compares the object itself: a fuller copy may have taken the first hour's place.
+        boolean hoursWereDropped = merged.opt(0) != first;
+        newer.put("hourly", merged);
+        newer.put("silent_reboot", newer.optBoolean("silent_reboot") || older.optBoolean("silent_reboot"));
+        carryOverNight(newer, older);
+        // The report works this out from the hours when it's missing.
+        if (hoursWereDropped) newer.put("daytime", JSONObject.NULL);
 
         JSONObject oldUsage = older.optJSONObject("usage");
         if (oldUsage == null) return;
@@ -58,6 +71,18 @@ final class AutoSnapshots {
             String uid = it.next();
             if (!names.has(uid)) names.put(uid, oldNames.get(uid));
         }
+    }
+
+    /** The night comes from the battery history too, so it shrinks or goes missing as hours drop. */
+    private static void carryOverNight(JSONObject newer, JSONObject older) throws JSONException {
+        JSONObject oldNight = older.optJSONObject("overnight");
+        if (oldNight == null) return;
+        JSONObject night = newer.optJSONObject("overnight");
+        if (night != null && night.optDouble("hours", 0) >= oldNight.optDouble("hours", 0)) return;
+        newer.put("overnight", oldNight);
+        newer.put("session_type", BatteryStatsParser.sessionType(oldNight, newer.optBoolean("is_sdhms_only"),
+                newer.optDouble("on_battery_h", 0), newer.optDouble("screen_on_m", 0)));
+        newer.put("daytime", JSONObject.NULL);
     }
 
     /** Adds the old hours before the first new one. That one may be cut short, so the fuller wins. */
@@ -98,19 +123,25 @@ final class AutoSnapshots {
 
     private static JSONArray mergeHourly(JSONArray newer, JSONArray older) throws JSONException {
         if (newer.length() == 0) return older;
-        String first = newer.getJSONObject(0).optString("hour");
+        Set<String> covered = new HashSet<>();
+        for (int i = 0; i < newer.length(); i++) covered.add(newer.getJSONObject(i).optString("hour"));
+        JSONObject first = newer.getJSONObject(0);
         JSONArray out = new JSONArray();
         for (int i = 0; i < older.length(); i++) {
             JSONObject o = older.getJSONObject(i);
-            if (first.equals(o.optString("hour"))) {
-                if (o.optDouble("drain_mah", 0) > newer.getJSONObject(0).optDouble("drain_mah", 0)) {
-                    newer.put(0, o);
-                }
+            if (covered.contains(o.optString("hour"))) {
+                if (first.optString("hour").equals(o.optString("hour")) && isFuller(o, first)) newer.put(0, o);
                 break;
             }
             out.put(o);
         }
         return append(out, newer);
+    }
+
+    private static boolean isFuller(JSONObject a, JSONObject b) {
+        // Snapshots from 1.3.0 and older don't say how much of the hour they cover.
+        String key = a.has("covered_m") && b.has("covered_m") ? "covered_m" : "drain_mah";
+        return a.optDouble(key, 0) > b.optDouble(key, 0);
     }
 
     private static JSONArray append(JSONArray out, JSONArray more) throws JSONException {

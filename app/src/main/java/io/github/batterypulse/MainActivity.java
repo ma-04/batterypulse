@@ -23,8 +23,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.CheckBox;
-import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -43,6 +46,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.radiobutton.MaterialRadioButton;
 import com.google.android.material.snackbar.Snackbar;
 
 import org.json.JSONArray;
@@ -225,6 +229,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (!CaptureRunner.isRunning()) new CaptureLog(this).recordInterrupted();
         showLastFailure();
         if (shownCount != CaptureRunner.savedCount()) refreshReport();
     }
@@ -550,26 +555,32 @@ public class MainActivity extends AppCompatActivity {
 
     private void showAutoCaptureDialog() {
         int[] intervals = AutoCapture.INTERVALS_MIN;
-        String[] labels = new String[intervals.length];
-        int[] picked = {0};
+        RadioGroup choices = new RadioGroup(this);
         for (int i = 0; i < intervals.length; i++) {
-            labels[i] = intervalLabel(intervals[i]);
-            if (intervals[i] == AutoCapture.intervalMin(this)) picked[0] = i;
+            RadioButton choice = new MaterialRadioButton(this);
+            choice.setId(i + 1);
+            choice.setText(intervalLabel(intervals[i]));
+            choices.addView(choice, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (intervals[i] == AutoCapture.intervalMin(this)) choices.check(i + 1);
         }
         CheckBox dontWake = new MaterialCheckBox(this);
         dontWake.setText(R.string.auto_capture_dont_wake);
         dontWake.setChecked(!AutoCapture.mayWakePhone(this));
-        FrameLayout frame = new FrameLayout(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(18 * getResources().getDisplayMetrics().density);
-        frame.setPadding(pad, 0, pad, 0);
-        frame.addView(dontWake);
+        content.setPadding(pad, 0, pad, 0);
+        content.addView(choices);
+        content.addView(dontWake);
+        // One scrolling view, so that small and landscape screens can reach everything.
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
 
         new AlertDialog.Builder(this)
                 .setTitle(R.string.menu_auto_capture)
-                .setSingleChoiceItems(labels, picked[0], (d, which) -> picked[0] = which)
-                .setView(frame)
+                .setView(scroll)
                 .setPositiveButton("Save", (d, w) -> {
-                    int minutes = intervals[picked[0]];
+                    int minutes = intervals[Math.max(0, choices.getCheckedRadioButtonId() - 1)];
                     AutoCapture.configure(this, minutes, !dontWake.isChecked());
                     Toast.makeText(this, "Auto capture: " + intervalLabel(minutes), Toast.LENGTH_SHORT).show();
                 })

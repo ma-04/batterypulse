@@ -4,8 +4,8 @@ An open-source, strictly read-only Android battery tracker with optional backgro
 
 ## Highlights
 - **No background work by default:** Captures only when you tap **Capture Now**, unless you turn on auto capture.
-- **Optional background capture:** Choose **Auto Capture** in the menu and pick an interval from 15 minutes to 24 hours. Android may run a capture late to save power.
-  - **Don't wake the phone** is on by default. A capture that comes due while the phone sleeps waits until the screen turns on or something else wakes the phone. The capture then keeps it awake for the few seconds it takes. Turn this off to let BatteryPulse wake the phone itself.
+- **Optional background capture:** Choose **Auto Capture** in the menu and pick an interval from 15 minutes to 24 hours. Android may run a capture late to save power, or only about once a day if you rarely open the app.
+  - **Don't wake the phone** is on by default. A capture that comes due while the phone sleeps waits until the screen turns on or something else wakes the phone. The capture then keeps it awake for the few seconds it takes. Turn this off to let BatteryPulse wake the phone itself, though Android's deep sleep can still hold a capture back for hours.
   - Each charge cycle keeps one automatic snapshot, updated by every auto capture. Snapshots you capture yourself are never replaced.
 - **Capture log:** If the latest capture failed, manual or automatic, the reason shows under the collector status. **Capture Log** in the menu lists the last 50 failures.
 - **Privacy first:** Requests **no `INTERNET` permission** (verified in CI); all parsing and HTML generation runs 100% locally on-device with CSP-hardened WebView rendering and automatic wakelock email/host redaction.
