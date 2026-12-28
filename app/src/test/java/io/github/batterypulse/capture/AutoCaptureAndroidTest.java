@@ -15,6 +15,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -49,6 +50,12 @@ public class AutoCaptureAndroidTest {
     @Before
     public void setUp() {
         app = RuntimeEnvironment.getApplication();
+    }
+
+    @After
+    public void tearDown() {
+        CaptureRunner.stopAuto(app, null);
+        CaptureRunner.setObserver(null);
     }
 
     private List<ScheduledAlarm> alarms() {

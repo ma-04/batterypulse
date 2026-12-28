@@ -35,6 +35,7 @@ public class BatteryCollector {
                 shizukuErr = e;
             }
         }
+        ActiveRead.throwIfCancelled();
         if (DumpPermissionCollector.hasDumpPermission(context)) {
             return DumpPermissionCollector.capture(context);
         }

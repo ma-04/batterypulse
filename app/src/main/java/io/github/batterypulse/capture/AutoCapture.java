@@ -86,7 +86,6 @@ public final class AutoCapture {
         int result = context.getSystemService(JobScheduler.class).schedule(
                 new JobInfo.Builder(JOB_ID, new ComponentName(context, AutoCaptureJob.class))
                         .setMinimumLatency(0)
-                        .setPersisted(true)
                         .build());
         if (result != JobScheduler.RESULT_SUCCESS) {
             CaptureRunner.failAuto(context, "Android refused to schedule the capture.");

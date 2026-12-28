@@ -9,6 +9,8 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -127,7 +129,23 @@ public class SnapshotStoreAutoTest {
     public void sameClockTimeInAnotherCycleKeepsBoth() throws Exception {
         store.upsertAuto(snap("s1", "a", new int[]{1, 60}));
         store.upsertAuto(snap("s1", "b", new int[]{2, 60}));
-        assertEquals(2, store.loadAll().length());
+        store.upsertAuto(snap("s1", "c", new int[]{3, 60}));
+        store.upsertManual(snap("s1", "d", new int[]{4, 60}));
+        store.upsertAuto(snap("s1", "e", new int[]{5, 60}));
+
+        Set<String> ids = new HashSet<>();
+        JSONArray all = store.loadAll();
+        for (int i = 0; i < all.length(); i++) ids.add(all.getJSONObject(i).getString("id"));
+        assertEquals(5, all.length());
+        assertEquals(5, ids.size());
+    }
+
+    @Test
+    public void dropsTheDaytimeSummaryWhenItsFirstHourWasCutShort() throws Exception {
+        store.upsertAuto(snap("s1", CYCLE, new int[]{8, 60}));
+        store.upsertAuto(snap("s2", CYCLE, new int[]{8, 4}, new int[]{9, 60})
+                .put("daytime", new JSONObject().put("hours", 1)));
+        assertTrue(store.loadAll().getJSONObject(0).isNull("daytime"));
     }
 
     @Test

@@ -126,9 +126,10 @@ public final class CaptureLog {
     public void clear() {
         synchronized (LOCK) {
             JSONObject started = read().optJSONObject("started");
-            file.delete();
-            // Keeps the note of a capture that is still running.
-            if (started != null) {
+            if (started == null) {
+                file.delete();
+            } else {
+                // Keeps the note of a capture that is still running.
                 save(false, new ArrayList<>(),
                         new Failure(started.optLong("t"), started.optBoolean("auto"), ""));
             }

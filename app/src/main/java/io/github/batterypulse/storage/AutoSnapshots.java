@@ -42,8 +42,10 @@ final class AutoSnapshots {
 
     static void carryOver(JSONObject newer, JSONObject older) throws JSONException {
         JSONArray hourly = array(newer, "hourly");
+        Object first = hourly.opt(0);
         JSONArray merged = mergeHourly(hourly, array(older, "hourly"));
-        boolean hoursWereDropped = merged.length() > hourly.length();
+        // Compares the object itself: a fuller copy may have taken the first hour's place.
+        boolean hoursWereDropped = merged.opt(0) != first;
         newer.put("hourly", merged);
         newer.put("silent_reboot", newer.optBoolean("silent_reboot") || older.optBoolean("silent_reboot"));
         carryOverNight(newer, older);

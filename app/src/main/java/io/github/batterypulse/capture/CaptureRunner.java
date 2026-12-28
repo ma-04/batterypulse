@@ -136,7 +136,9 @@ public final class CaptureRunner {
 
     /** Logs an auto capture that never got to run. */
     static void failAuto(Context context, String reason) {
-        new CaptureLog(context).recordFailure(true, reason);
+        CaptureLog log = new CaptureLog(context);
+        log.recordInterrupted();
+        log.recordFailure(true, reason);
         if (observer != null) observer.onCaptureFinished(new Result(true, null, reason));
     }
 
@@ -153,6 +155,7 @@ public final class CaptureRunner {
         try {
             if (run.auto) awaitCollector(appCtx);
             RawCapture raw = BatteryCollector.capture(appCtx);
+            ActiveRead.throwIfCancelled();
             JSONObject snap = BatteryStatsParser.parse(appCtx, raw);
             String subtitle = BatteryStatsParser.extractDeviceSubtitle(appCtx, raw.batteryInfo);
             if (!run.settled.compareAndSet(false, true)) return null;

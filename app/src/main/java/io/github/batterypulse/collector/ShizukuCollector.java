@@ -110,10 +110,11 @@ public class ShizukuCollector {
         }
     }
 
-    private static String readCommandSafe(IBatteryDumpService svc, String[] cmd) {
+    private static String readCommandSafe(IBatteryDumpService svc, String[] cmd) throws InterruptedException {
         try {
             return readCommand(svc, cmd);
         } catch (Throwable t) {
+            ActiveRead.throwIfCancelled();
             return "";
         }
     }

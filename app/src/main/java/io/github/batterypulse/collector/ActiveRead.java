@@ -14,6 +14,11 @@ public final class ActiveRead {
     static void begin(Closeable stream) throws InterruptedException {
         active = stream;
         // Checked after setting it, since cancelling interrupts first and closes second.
+        throwIfCancelled();
+    }
+
+    /** A cancelled read can also end as an I/O error or an early end of stream, so check after one. */
+    public static void throwIfCancelled() throws InterruptedException {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Capture cancelled");
     }
 
