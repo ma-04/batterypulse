@@ -71,6 +71,44 @@ android {
     }
 }
 
+// Robolectric downloads Android itself while tests run, without retries. Let Gradle fetch and cache
+// it instead. These are the SDKs named in the tests, plus the newest one that this Robolectric
+// version supports, which it always loads.
+// Each version needs its own configuration, or Gradle would keep only the newest.
+val robolectricAndroid = listOf(
+    "10-robolectric-5803371-i7",
+    "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7"
+).map {
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$it")
+    ).apply { isTransitive = false }
+}
+val robolectricJars = layout.buildDirectory.dir("robolectric")
+val copyRobolectricAndroid by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(robolectricJars)
+}
+tasks.withType<Test>().configureEach {
+    // An input, not just a dependency, so that changing a version runs the tests again.
+    inputs.files(copyRobolectricAndroid).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.path)
+    // Lets the CI log show exactly which tests ran.
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+    afterSuite(KotlinClosure2<TestDescriptor, TestResult, Unit>({ suite, result ->
+        if (suite.parent == null) {
+            logger.lifecycle(
+                "Tests: ${result.testCount} run, ${result.successfulTestCount} passed, " +
+                        "${result.failedTestCount} failed, ${result.skippedTestCount} skipped"
+            )
+        }
+    }))
+}
+
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core:1.15.0")
