@@ -53,6 +53,13 @@ public class BatteryStatsParser {
     private static final Pattern NET_PAT = Pattern.compile("(Wi-Fi|Mobile) network: (" + NUM_CHARS + ")\\s*(B|KB|MB|GB) received, (" + NUM_CHARS + ")\\s*(B|KB|MB|GB) sent");
     private static final Pattern WL_LINE = Pattern.compile("^\\s+Wake lock (\\S+) (.+): ([^(]+)\\((\\d+) times\\)");
     private static final Pattern WAKE_LINE = Pattern.compile("^\\s+Wakeup reason (.+): ([^(]+)\\((\\d+) times\\)");
+    private static final Pattern TOP_COMP_PAT = Pattern.compile("(?:^|\\s)([a-z_]+)=(" + NUM_CHARS + ")");
+    private static final Pattern WAKEUPAP_PAT = Pattern.compile("\\bwakeupap=(u\\d+[as]\\d+|\\d+):");
+    private static final Pattern MCAST_UID_PAT = Pattern.compile("Wi-?Fi Multicast Wakelock\\s+count\\s*=\\s*(" + DIGIT_CHARS + ")\\s+time\\s*=\\s*([^\\n]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern BT_SCAN_ACTUAL_PAT = Pattern.compile("Bluetooth Scan \\(total actual realtime\\):\\s*([^(]+)\\((" + DIGIT_CHARS + ") times\\)([^\\n]*)");
+    private static final Pattern BT_SCAN_BLAMED_PAT = Pattern.compile("Bluetooth Scan \\(total blamed realtime\\):\\s*([^(]+)\\((" + DIGIT_CHARS + ") times\\)([^\\n]*)");
+    private static final Pattern BT_SCAN_BG_PAT = Pattern.compile("Bluetooth Scan \\(background realtime\\):\\s*([^(]+)\\((" + DIGIT_CHARS + ") times\\)([^\\n]*)");
+    private static final Pattern BT_SCAN_RES_PAT = Pattern.compile("Bluetooth Scan Results:\\s*(" + DIGIT_CHARS + ")\\s*\\((" + DIGIT_CHARS + ") in background\\)");
     private static final Pattern EMAIL_PAT = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern HOST_PAT = Pattern.compile("@[A-Za-z0-9._-]+:[A-Za-z0-9.-]+\\.[A-Za-z]{2,}|@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}|://[^/\\s]+");
 
@@ -119,6 +126,15 @@ public class BatteryStatsParser {
         double offDischarge = groupNum(t, "Screen off discharge: ([^\\n]+)");
         double onDischarge = groupNum(t, "Screen on discharge: ([^\\n]+)");
         double aodMah = groupNum(t, "    ambient_display: ([^\\n]+)");
+        Matcher sDozeM = Pattern.compile("Time on battery screen doze: ([^(]+)\\((" + NUM_CHARS + ")%\\)").matcher(t);
+        boolean hasExplicitAodH = false;
+        double aodH = 0.0, aodPct = 0.0;
+        if (sDozeM.find()) {
+            hasExplicitAodH = true;
+            aodH = parseDurMs(sDozeM.group(1)) / 3600000.0;
+            aodPct = safeDouble(sDozeM.group(2));
+        }
+        double aodDischargeMah = groupNum(t, "Screen doze discharge: ([^\\n]+)");
         double mobMah = groupNum(t, "    mobile_radio: ([^\\n]+)");
         String powerUse = powerUseSection(t);
         // Android leaves out components that used nothing, so no radio line means zero.
@@ -183,6 +199,11 @@ public class BatteryStatsParser {
         JSONObject daytime = null;
         UsageTimeline timeline = null;
         long cycleStartMs = -1L;
+        double aodOnMa = 0.0, aodOffMa = 0.0;
+        double aodOnH = 0.0, aodOffH = 0.0;
+        double histScrOffH = 0.0;
+        Map<String, Integer> wakeupApTotal = new HashMap<>();
+        Map<String, Integer> wakeupApOff = new HashMap<>();
 
         if (isSdhmsOnly) {
             SdhmsResult res = parseSdhms(raw.sdhmsRecent, mahPerPct);
@@ -207,11 +228,31 @@ public class BatteryStatsParser {
             if (res.midDischargeReboot) {
                 silentReboot = true;
             }
+            if (!hasExplicitAodH && res.totalDozeS > 0.0) {
+                aodH = res.totalDozeS / 3600.0;
+                aodPct = tobH > 0.0 ? round1(Math.min(100.0, 100.0 * aodH / tobH)) : 0.0;
+            }
+            aodOnH = round2(res.dozeOnRatedS / 3600.0);
+            aodOffH = round2(res.dozeOffRatedS / 3600.0);
+            if (res.dozeOnRatedS >= 3600.0) {
+                aodOnMa = round1(res.dozeOnMah * 3600.0 / res.dozeOnRatedS);
+            }
+            if (res.dozeOffRatedS >= 3600.0) {
+                aodOffMa = round1(res.dozeOffMah * 3600.0 / res.dozeOffRatedS);
+            }
+            histScrOffH = res.histScrOffS / 3600.0;
+            wakeupApTotal = res.wakeupApTotal;
+            wakeupApOff = res.wakeupApOff;
         }
 
         String sessionType = sessionType(overnight, isSdhmsOnly, tobH, scrOnM);
 
         JSONArray topApps = new JSONArray();
+        JSONArray topOffApps = new JSONArray();
+        JSONArray mcastHolders = new JSONArray();
+        JSONArray bleHolders = new JSONArray();
+        Map<String, String> blockPkgMap = new HashMap<>();
+        boolean hasOffSplit = false;
         JSONObject sfSummary = new JSONObject();
         sfSummary.put("uids", 0);
         sfSummary.put("est_mah", 0.0);
@@ -219,8 +260,24 @@ public class BatteryStatsParser {
         sfSummary.put("sys_mah", 0.0);
 
         List<JSONObject> allApps = new ArrayList<>();
+        boolean[] hasOffSplitOut = new boolean[]{false};
         if (!isSdhmsOnly) {
-            allApps = parseTopApps(context, t, uidMap, labelCache, silentReboot, gcpuDurH, tobH, discharge, topApps, sfSummary);
+            allApps = parseTopApps(
+                    context, t, uidMap, labelCache, silentReboot, gcpuDurH, tobH, discharge,
+                    scrOffH, offDischarge, topApps, topOffApps, mcastHolders, bleHolders,
+                    blockPkgMap, sfSummary, hasOffSplitOut
+            );
+            hasOffSplit = hasOffSplitOut[0];
+        }
+
+        JSONArray topWakeupAp = new JSONArray();
+        int wakeupApTotalCnt = 0;
+        int wakeupApOffCnt = 0;
+        if (!isSdhmsOnly && !wakeupApTotal.isEmpty()) {
+            for (int v : wakeupApTotal.values()) wakeupApTotalCnt += v;
+            for (int v : wakeupApOff.values()) wakeupApOffCnt += v;
+            double wapOffH = histScrOffH > 0.1 ? histScrOffH : scrOffH;
+            topWakeupAp = buildTopWakeupAp(context, wakeupApTotal, wakeupApOff, uidMap, blockPkgMap, labelCache, wapOffH);
         }
 
         JSONArray topWls = isSdhmsOnly ? new JSONArray() : parseTopWakelocks(context, t, uidMap, labelCache);
@@ -257,6 +314,13 @@ public class BatteryStatsParser {
         snap.put("deep_doze_pct", round1(deepDozePct));
         snap.put("psm_pct", round1(psmPct));
         snap.put("aod_mah", round1(aodMah));
+        snap.put("aod_h", round2(aodH));
+        snap.put("aod_pct", round1(aodPct));
+        snap.put("aod_discharge_mah", Math.round(aodDischargeMah));
+        snap.put("aod_on_ma", aodOnMa);
+        snap.put("aod_off_ma", aodOffMa);
+        snap.put("aod_on_h", aodOnH);
+        snap.put("aod_off_h", aodOffH);
         snap.put("mob_mah", round1(mobMah));
         snap.put("wifi_mah", round1(wifiMah));
         snap.put("bt_mah", round1(btMah));
@@ -267,6 +331,12 @@ public class BatteryStatsParser {
         snap.put("cnss_cnt", cnssCnt);
         snap.put("cnss_per_hr", tobH > 0.25 ? round1(cnssCnt / tobH) : 0.0);
         snap.put("wirq_cnt", wirqCnt);
+        snap.put("has_off_split", hasOffSplit);
+        if (!isSdhmsOnly && !histText.isEmpty()) {
+            snap.put("wakeupap_total", wakeupApTotalCnt);
+            snap.put("wakeupap_off", wakeupApOffCnt);
+            snap.put("top_wakeupap", topWakeupAp);
+        }
         snap.put("overnight", overnight != null ? overnight : JSONObject.NULL);
         snap.put("daytime", daytime != null ? daytime : JSONObject.NULL);
         snap.put("hourly", hourlyRows);
@@ -276,6 +346,11 @@ public class BatteryStatsParser {
             snap.put("usage", usage);
         }
         snap.put("top_apps", topApps);
+        if (!isSdhmsOnly) {
+            snap.put("top_off_apps", topOffApps);
+            snap.put("mcast_holders", mcastHolders);
+            snap.put("ble_holders", bleHolders);
+        }
         snap.put("sf_summary", sfSummary);
         snap.put("top_wls", topWls);
         snap.put("top_wakes", topWakes);
@@ -447,6 +522,11 @@ public class BatteryStatsParser {
         Map<String, double[]> byHour = new TreeMap<>();
         String[] lines = text.split("\\r?\\n");
         Pattern hrPat = Pattern.compile("(?:(\\d{4})-)?(\\d\\d-\\d\\d \\d\\d):");
+        Calendar nowCal = Calendar.getInstance();
+        int anchorYear = nowCal.get(Calendar.YEAR);
+        int anchorMonth = nowCal.get(Calendar.MONTH) + 1;
+        int curYear = anchorYear;
+        int prevMo = -1;
         for (int i = 1; i < lines.length; i++) {
             String[] parts = lines[i].split("\\|");
             if (parts.length < 10) {
@@ -456,7 +536,26 @@ public class BatteryStatsParser {
             if (!m.find()) {
                 continue;
             }
-            String hrKey = m.group(1) != null ? (m.group(1) + "-" + m.group(2)) : m.group(2);
+            String mmDdHr = m.group(2);
+            String hrKey;
+            if (m.group(1) != null) {
+                hrKey = m.group(1) + "-" + mmDdHr;
+                curYear = safeInt(m.group(1));
+                prevMo = safeInt(mmDdHr.substring(0, 2));
+            } else {
+                int mo = safeInt(mmDdHr.substring(0, 2));
+                if (prevMo < 0) {
+                    if (anchorMonth <= 2 && mo >= 11) {
+                        curYear = anchorYear - 1;
+                    } else if (anchorMonth >= 11 && mo <= 2) {
+                        curYear = anchorYear + 1;
+                    }
+                } else if (prevMo == 12 && mo == 1) {
+                    curYear++;
+                }
+                prevMo = mo;
+                hrKey = String.format(Locale.US, "%04d-%s", curYear, mmDdHr);
+            }
             long ms = parseDurMs(parts[5].trim());
             if (ms <= 0) {
                 continue;
@@ -500,6 +599,9 @@ public class BatteryStatsParser {
 
             JSONObject row = new JSONObject();
             row.put("hour", displayHour(hrKey));
+            if (hrKey.length() == 13 && hrKey.charAt(4) == '-') {
+                row.put("hour_key", hrKey);
+            }
             row.put("drain_mah", mah);
             row.put("rate_ma", ma);
             row.put("scr_on_m", scrOnM);
@@ -531,7 +633,7 @@ public class BatteryStatsParser {
     }
 
     private static class HourBucket {
-        double totS, scrOnS, scrOffS, offAwkS;
+        double totS, scrOnS, scrOffS, offAwkS, dozeS;
         int p0 = -1, p1 = -1;
         int c0 = -1, c1 = -1;
         int cnss, u150;
@@ -545,6 +647,12 @@ public class BatteryStatsParser {
         boolean midDischargeReboot;
         UsageTimeline timeline;
         long cycleStartMs = -1L;
+        double totalDozeS;
+        double dozeOnMah, dozeOffMah;
+        double dozeOnRatedS, dozeOffRatedS;
+        double histScrOffS;
+        Map<String, Integer> wakeupApTotal = new HashMap<>();
+        Map<String, Integer> wakeupApOff = new HashMap<>();
     }
 
     private static HistoryResult parseHistory(String histText, String startClock, double mahPerPct) throws JSONException {
@@ -552,6 +660,7 @@ public class BatteryStatsParser {
         out.timeline = new UsageTimeline(mahPerPct);
         Map<String, HourBucket> map = new TreeMap<>();
         boolean screenOn = false;
+        boolean screenDoze = false;
         boolean running = true;
         boolean plugged = false;
         boolean sawHistoryEvent = false;
@@ -559,6 +668,7 @@ public class BatteryStatsParser {
         double prevT = -1;
         String prevHr = null;
         int prevCharge = -1;
+        double segOnS = 0.0, segDozeOnS = 0.0, segDozeOffS = 0.0;
 
         SimpleDateFormat tsFmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US);
         SimpleDateFormat resetFmt = new SimpleDateFormat("yyyy-MM-dd-HH-mm-ss", Locale.US);
@@ -623,9 +733,25 @@ public class BatteryStatsParser {
                     if (sawHistoryEvent && !plugged) {
                         out.midDischargeReboot = true;
                     }
+                    map.clear();
                     prevT = -1;
                     prevHr = null;
                     prevCharge = -1;
+                    screenOn = false;
+                    screenDoze = false;
+                    running = true;
+                    plugged = false;
+                    segOnS = 0.0;
+                    segDozeOnS = 0.0;
+                    segDozeOffS = 0.0;
+                    out.totalDozeS = 0.0;
+                    out.dozeOnMah = 0.0;
+                    out.dozeOffMah = 0.0;
+                    out.dozeOnRatedS = 0.0;
+                    out.dozeOffRatedS = 0.0;
+                    out.histScrOffS = 0.0;
+                    out.wakeupApTotal.clear();
+                    out.wakeupApOff.clear();
                 }
                 continue;
             }
@@ -694,10 +820,21 @@ public class BatteryStatsParser {
                 pb.totS += dt;
                 if (screenOn) {
                     pb.scrOnS += dt;
+                    if (!plugged) segOnS += dt;
                 } else {
                     pb.scrOffS += dt;
                     if (running) {
                         pb.offAwkS += dt;
+                    }
+                    if (!plugged) {
+                        out.histScrOffS += dt;
+                        if (screenDoze) {
+                            pb.dozeS += dt;
+                            out.totalDozeS += dt;
+                            segDozeOnS += dt;
+                        } else {
+                            segDozeOffS += dt;
+                        }
                     }
                 }
             }
@@ -720,6 +857,23 @@ public class BatteryStatsParser {
                 int c = safeInt(mc.group(1));
                 // Phones without a charge counter report 0.
                 chargeReading = c > 0 ? c : -1;
+                if (prevCharge >= 0 && !plugged) {
+                    int dc = prevCharge - c;
+                    double segTotOff = segDozeOnS + segDozeOffS;
+                    // Use strictly unmixed screen-off intervals only so mixed windows never pull rates together
+                    if (dc >= 0 && dc <= 60 && segOnS == 0.0 && segTotOff > 0.0 && segTotOff <= 3600.0) {
+                        if (segDozeOnS > 0.0 && segDozeOffS == 0.0) {
+                            out.dozeOnMah += dc;
+                            out.dozeOnRatedS += segDozeOnS;
+                        } else if (segDozeOffS > 0.0 && segDozeOnS == 0.0) {
+                            out.dozeOffMah += dc;
+                            out.dozeOffRatedS += segDozeOffS;
+                        }
+                    }
+                }
+                segOnS = 0.0;
+                segDozeOnS = 0.0;
+                segDozeOffS = 0.0;
                 if (b.c0 < 0) b.c0 = c;
                 b.c1 = c;
                 prevCharge = c;
@@ -728,20 +882,40 @@ public class BatteryStatsParser {
             for (String tok : line.trim().split("\\s+")) {
                 if ("+screen".equals(tok)) {
                     screenOn = true;
+                    screenDoze = false;
                 } else if ("-screen".equals(tok)) {
                     screenOn = false;
+                } else if ("+screen_doze".equals(tok)) {
+                    screenDoze = true;
+                } else if ("-screen_doze".equals(tok)) {
+                    screenDoze = false;
                 } else if ("+running".equals(tok)) {
                     running = true;
                 } else if ("-running".equals(tok)) {
                     running = false;
                 } else if ("+plugged".equals(tok) || "status=charging".equals(tok) || "status=full".equals(tok)) {
                     plugged = true;
+                    segOnS = 0.0;
+                    segDozeOnS = 0.0;
+                    segDozeOffS = 0.0;
                 } else if ("-plugged".equals(tok) || "status=discharging".equals(tok)) {
                     plugged = false;
                 } else if (sawHistoryEvent && !plugged
                         && ("START".equals(tok) || "SHUTDOWN".equals(tok)
                         || "RESET".equals(tok) || tok.startsWith("RESET:"))) {
                     out.midDischargeReboot = true;
+                }
+            }
+            if (!plugged && line.contains("wakeupap=")) {
+                Matcher wapM = WAKEUPAP_PAT.matcher(line);
+                while (wapM.find()) {
+                    String wUid = wapM.group(1);
+                    Integer curTot = out.wakeupApTotal.get(wUid);
+                    out.wakeupApTotal.put(wUid, curTot != null ? curTot + 1 : 1);
+                    if (!screenOn) {
+                        Integer curOff = out.wakeupApOff.get(wUid);
+                        out.wakeupApOff.put(wUid, curOff != null ? curOff + 1 : 1);
+                    }
                 }
             }
             if (line.contains("qcom,cnss-kiwi")) b.cnss++;
@@ -760,7 +934,7 @@ public class BatteryStatsParser {
             prevHr = hrKey;
         }
 
-        double nightMah = 0, nightH = 0, nightAwkS = 0, nightOffS = 0;
+        double nightMah = 0, nightH = 0, nightAwkS = 0, nightOffS = 0, nightDozeS = 0;
         int firstNightP0 = -1, lastNightP1 = -1;
         List<String> nightKeys = new ArrayList<>();
         List<HourSummary> summaries = new ArrayList<>();
@@ -781,6 +955,7 @@ public class BatteryStatsParser {
 
             JSONObject row = new JSONObject();
             row.put("hour", displayHour(hrKey));
+            row.put("hour_key", hrKey);
             row.put("bat_pct", b.p0 + "→" + b.p1 + "%");
             row.put("drain_mah", Math.round(drain));
             row.put("rate_ma", rate);
@@ -788,6 +963,7 @@ public class BatteryStatsParser {
             row.put("off_awk_m", round1(b.offAwkS / 60.0));
             row.put("covered_m", round1(b.totS / 60.0));
             row.put("off_awk_pct", awkPct);
+            row.put("doze_m", round1(b.dozeS / 60.0));
             row.put("cnss", b.cnss);
             row.put("u150", b.u150);
             out.hourly.put(row);
@@ -797,6 +973,7 @@ public class BatteryStatsParser {
                 nightH += hrH;
                 nightAwkS += b.offAwkS;
                 nightOffS += b.scrOffS;
+                nightDozeS += b.dozeS;
                 if (firstNightP0 < 0) firstNightP0 = b.p0;
                 lastNightP1 = b.p1;
                 nightKeys.add(hrKey);
@@ -816,6 +993,7 @@ public class BatteryStatsParser {
             ov.put("deep_sleep_pct", round1(100.0 * (1.0 - nightAwkS / Math.max(1.0, nightOffS))));
             ov.put("pct_drop", pctDrop);
             ov.put("drain_mah", Math.round(nightMah));
+            ov.put("aod_h", round2(nightDozeS / 3600.0));
             ov.put("window", formatWindow(nightKeys.get(0), nightKeys.get(nightKeys.size() - 1)));
             ov.put("source", "batterystats");
             out.overnight = ov;
@@ -908,53 +1086,72 @@ public class BatteryStatsParser {
             double gcpuDurH,
             double tobH,
             double discharge,
+            double scrOffH,
+            double offDischarge,
             JSONArray outApps,
-            JSONObject sfSummary
+            JSONArray outOffApps,
+            JSONArray outMcastHolders,
+            JSONArray outBleHolders,
+            Map<String, String> blockPkgMap,
+            JSONObject sfSummary,
+            boolean[] hasOffSplitOut
     ) throws JSONException {
-        String powerUse = powerUseSection(t);
-        if (powerUse.isEmpty()) return new ArrayList<>();
-
         Map<String, Double> estMap = new HashMap<>();
         Map<String, String> estComps = new HashMap<>();
-        String curUid = null;
-        for (String line : powerUse.split("\\r?\\n")) {
-            Matcher m = UID_EST_LINE.matcher(line);
-            if (m.find()) {
-                curUid = m.group(1);
-                estMap.put(curUid, safeDouble(m.group(2)));
-                estComps.put(curUid, inlineComponents(m.group(3)));
-            } else if (curUid != null && estComps.get(curUid).isEmpty()
-                    && line.startsWith("      ") && !line.startsWith("      (")) {
-                estComps.put(curUid, line.trim());
+        Map<String, String> estOffComps = new HashMap<>();
+        boolean hasOffSplit = false;
+
+        int estIdx = t.indexOf("Estimated power use (mAh):");
+        String powerUse = powerUseSection(t);
+        if (!powerUse.isEmpty()) {
+            String curUid = null;
+            for (String line : powerUse.split("\\r?\\n")) {
+                Matcher m = UID_EST_LINE.matcher(line);
+                if (m.find()) {
+                    curUid = m.group(1);
+                    estMap.put(curUid, safeDouble(m.group(2)));
+                    estComps.put(curUid, inlineComponents(m.group(3)));
+                } else if (curUid != null && line.startsWith("      ")) {
+                    String trimmed = line.trim();
+                    if (!trimmed.startsWith("(") && estComps.get(curUid).isEmpty()) {
+                        estComps.put(curUid, trimmed);
+                    } else if (trimmed.startsWith("(on battery, screen off/doze)")) {
+                        estOffComps.put(curUid, trimmed.substring("(on battery, screen off/doze)".length()).trim());
+                        hasOffSplit = true;
+                    }
+                }
             }
         }
 
         int detailIdx = t.indexOf("All partial wake locks:");
+        if (detailIdx == -1) {
+            detailIdx = t.indexOf("All wakeup reasons:");
+        }
+        if (detailIdx == -1 && estIdx != -1) {
+            detailIdx = estIdx;
+        }
         String detail = detailIdx != -1 ? t.substring(detailIdx) : "";
         String[] blocks = UID_BLOCK_SPLIT.split(detail);
 
         int sfUids = 0;
         double sfEst = 0, sfUser = 0, sfSys = 0;
         List<JSONObject> apps = new ArrayList<>();
+        List<JSONObject> offApps = new ArrayList<>();
+        List<JSONObject> mcastList = new ArrayList<>();
+        List<JSONObject> bleList = new ArrayList<>();
 
         for (String blk : blocks) {
             Matcher mh = UID_BLOCK_HEAD.matcher(blk);
             if (!mh.find()) continue;
             String uid = mh.group(1);
-            if (!estMap.containsKey(uid)) continue;
 
             int[] au = parseUidAppIdAndUser(uid);
             int appId = au[0];
             int user = au[1];
+            boolean isSf = user >= 150;
 
-            double totS = 0;
-            Matcher mc = TOT_CPU_PAT.matcher(blk);
-            if (mc.find()) {
-                totS = (parseDurMs(mc.group(1)) + parseDurMs(mc.group(2))) / 1000.0;
-            }
-
-            double procS = 0;
             String firstProc = null;
+            double procS = 0;
             Matcher mp = PROC_PAT.matcher(blk);
             while (mp.find()) {
                 String pname = mp.group(1);
@@ -970,6 +1167,82 @@ public class BatteryStatsParser {
             Matcher ma = APK_PAT.matcher(blk);
             if (ma.find()) {
                 firstApk = ma.group(1);
+            }
+
+            String pkg = firstApk != null ? firstApk : (uidMap.containsKey(appId) ? uidMap.get(appId) : (firstProc != null ? firstProc : uid));
+            if (pkg != null && !pkg.isEmpty()) {
+                blockPkgMap.put(uid, pkg);
+            }
+            String label = resolveLabel(context, uid, pkg, labelCache);
+            String dispName = label + (isSf ? " [SF]" : "");
+
+            // Wi-Fi Multicast lock holder (captured even if EPU is 0)
+            Matcher mmc = MCAST_UID_PAT.matcher(blk);
+            if (mmc.find()) {
+                int mcCount = safeInt(mmc.group(1));
+                long mcMs = parseDurMs(mmc.group(2));
+                if (mcMs >= 1000L) {
+                    JSONObject mo = new JSONObject();
+                    mo.put("uid", uid);
+                    mo.put("pkg", pkg != null ? pkg : "");
+                    mo.put("name", dispName);
+                    mo.put("sf", isSf);
+                    mo.put("count", mcCount);
+                    mo.put("min", round1(mcMs / 60000.0));
+                    mo.put("h", round2(mcMs / 3600000.0));
+                    mcastList.add(mo);
+                }
+            }
+
+            // Bluetooth LE scan holder (captured even if EPU is 0)
+            Matcher mbtAct = BT_SCAN_ACTUAL_PAT.matcher(blk);
+            Matcher mbtBlm = BT_SCAN_BLAMED_PAT.matcher(blk);
+            Matcher mbtBg = BT_SCAN_BG_PAT.matcher(blk);
+            long btActMs = 0L;
+            int btCnt = 0;
+            boolean btRunning = false;
+            if (mbtAct.find()) {
+                btActMs = parseDurMs(mbtAct.group(1));
+                btCnt = safeInt(mbtAct.group(2));
+                btRunning = mbtAct.group(3).contains("currently running");
+            } else if (mbtBlm.find()) {
+                btActMs = parseDurMs(mbtBlm.group(1));
+                btCnt = safeInt(mbtBlm.group(2));
+                btRunning = mbtBlm.group(3).contains("currently running");
+            }
+            long btBgMs = 0L;
+            if (mbtBg.find()) {
+                btBgMs = parseDurMs(mbtBg.group(1));
+                if (btCnt == 0) btCnt = safeInt(mbtBg.group(2));
+                if (mbtBg.group(3).contains("currently running")) btRunning = true;
+            }
+            if (btActMs >= 60000L || btBgMs >= 60000L) {
+                int btRes = 0, btBgRes = 0;
+                Matcher mbtRes = BT_SCAN_RES_PAT.matcher(blk);
+                if (mbtRes.find()) {
+                    btRes = safeInt(mbtRes.group(1));
+                    btBgRes = safeInt(mbtRes.group(2));
+                }
+                JSONObject bo = new JSONObject();
+                bo.put("uid", uid);
+                bo.put("pkg", pkg != null ? pkg : "");
+                bo.put("name", dispName);
+                bo.put("sf", isSf);
+                bo.put("min", round1(Math.max(btActMs, btBgMs) / 60000.0));
+                bo.put("bg_min", round1(btBgMs / 60000.0));
+                bo.put("count", btCnt);
+                bo.put("results", btRes);
+                bo.put("bg_results", btBgRes);
+                bo.put("running", btRunning);
+                bleList.add(bo);
+            }
+
+            if (!estMap.containsKey(uid)) continue;
+
+            double totS = 0;
+            Matcher mc = TOT_CPU_PAT.matcher(blk);
+            if (mc.find()) {
+                totS = (parseDurMs(mc.group(1)) + parseDurMs(mc.group(2))) / 1000.0;
             }
 
             double netBytes = 0;
@@ -991,10 +1264,8 @@ public class BatteryStatsParser {
                 adjCpu = cCpu;
             }
             double adj = Math.max(0.0, (raw - cCpu) + adjCpu);
+            double cpuScale = cCpu > 0.0 ? (adjCpu / cCpu) : 1.0;
 
-            String pkg = firstApk != null ? firstApk : (uidMap.containsKey(appId) ? uidMap.get(appId) : (firstProc != null ? firstProc : uid));
-            String label = resolveLabel(context, uid, pkg, labelCache);
-            boolean isSf = user >= 150;
             if (isSf) {
                 sfUids++;
                 sfEst += adj;
@@ -1008,7 +1279,7 @@ public class BatteryStatsParser {
             JSONObject obj = new JSONObject();
             obj.put("uid", uid);
             obj.put("pkg", pkg != null ? pkg : "");
-            obj.put("name", label + (isSf ? " [SF]" : ""));
+            obj.put("name", dispName);
             obj.put("sf", isSf);
             obj.put("mah", round1(adj));
             obj.put("pct", discharge > 0 ? round1((adj / discharge) * 100.0) : 0.0);
@@ -1020,6 +1291,50 @@ public class BatteryStatsParser {
             obj.put("wl_mah", round1(compVal(comp, "wakelock")));
             obj.put("av_mah", round1(compVal(comp, "audio") + compVal(comp, "video") + compVal(comp, "camera")));
             obj.put("net_mb", round1(netBytes / 1e6));
+
+            String offComp = estOffComps.get(uid);
+            if (offComp != null && !offComp.isEmpty()) {
+                Map<String, Double> oc = parseTopLevelComponents(offComp);
+                double offRawCpu = getOrZero(oc, "cpu");
+                double offAdjCpu = offRawCpu * cpuScale;
+                double offMob = getOrZero(oc, "mobile_radio");
+                double offWifi = getOrZero(oc, "wifi");
+                double offBt = getOrZero(oc, "bluetooth");
+                double offWl = getOrZero(oc, "wakelock");
+                double offSens = getOrZero(oc, "sensors");
+                double offAv = getOrZero(oc, "audio") + getOrZero(oc, "video") + getOrZero(oc, "camera");
+                double offSum = 0.0;
+                for (Map.Entry<String, Double> ce : oc.entrySet()) {
+                    offSum += "cpu".equals(ce.getKey()) ? offAdjCpu : ce.getValue();
+                }
+                offSum = Math.max(0.0, offSum);
+
+                obj.put("off_mah", round1(offSum));
+                obj.put("off_cpu_mah", round1(offAdjCpu));
+                obj.put("off_mob_mah", round1(offMob));
+                obj.put("off_wifi_mah", round1(offWifi));
+                obj.put("off_bt_mah", round1(offBt));
+                obj.put("off_wl_mah", round1(offWl));
+
+                if (offSum >= 0.5) {
+                    JSONObject oo = new JSONObject();
+                    oo.put("uid", uid);
+                    oo.put("pkg", pkg != null ? pkg : "");
+                    oo.put("name", dispName);
+                    oo.put("sf", isSf);
+                    oo.put("mah", round1(offSum));
+                    oo.put("pct", offDischarge > 0 ? round1((offSum / offDischarge) * 100.0) : 0.0);
+                    oo.put("mah_per_hr", scrOffH > 0.1 ? round1(offSum / scrOffH) : 0.0);
+                    oo.put("cpu_mah", round1(offAdjCpu));
+                    oo.put("mob_mah", round1(offMob));
+                    oo.put("wifi_mah", round1(offWifi));
+                    oo.put("bt_mah", round1(offBt));
+                    oo.put("wl_mah", round1(offWl));
+                    oo.put("sens_mah", round1(offSens));
+                    oo.put("av_mah", round1(offAv));
+                    offApps.add(oo);
+                }
+            }
             apps.add(obj);
         }
 
@@ -1027,11 +1342,94 @@ public class BatteryStatsParser {
         for (int i = 0; i < Math.min(15, apps.size()); i++) {
             outApps.put(apps.get(i));
         }
+
+        Collections.sort(offApps, (a, b) -> Double.compare(b.optDouble("mah", 0), a.optDouble("mah", 0)));
+        for (int i = 0; i < Math.min(12, offApps.size()); i++) {
+            outOffApps.put(offApps.get(i));
+        }
+
+        Collections.sort(mcastList, (a, b) -> Double.compare(b.optDouble("min", 0), a.optDouble("min", 0)));
+        for (int i = 0; i < Math.min(8, mcastList.size()); i++) {
+            outMcastHolders.put(mcastList.get(i));
+        }
+
+        Collections.sort(bleList, (a, b) -> {
+            int cmp = Double.compare(b.optDouble("bg_min", 0), a.optDouble("bg_min", 0));
+            return cmp != 0 ? cmp : Double.compare(b.optDouble("min", 0), a.optDouble("min", 0));
+        });
+        for (int i = 0; i < Math.min(8, bleList.size()); i++) {
+            outBleHolders.put(bleList.get(i));
+        }
+
         sfSummary.put("uids", sfUids);
         sfSummary.put("est_mah", round1(sfEst));
         sfSummary.put("user_mah", round1(sfUser));
         sfSummary.put("sys_mah", round1(sfSys));
+        if (hasOffSplitOut != null && hasOffSplitOut.length > 0) {
+            hasOffSplitOut[0] = hasOffSplit;
+        }
         return apps;
+    }
+
+    private static JSONArray buildTopWakeupAp(
+            Context context,
+            Map<String, Integer> wakeupApTotal,
+            Map<String, Integer> wakeupApOff,
+            Map<Integer, String> uidMap,
+            Map<String, String> blockPkgMap,
+            Map<String, String> labelCache,
+            double scrOffH
+    ) throws JSONException {
+        List<JSONObject> list = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : wakeupApTotal.entrySet()) {
+            String uid = e.getKey();
+            int tot = e.getValue();
+            Integer offObj = wakeupApOff.get(uid);
+            int off = offObj != null ? offObj : 0;
+            int[] au = parseUidAppIdAndUser(uid);
+            boolean isSf = au[1] >= 150;
+            String pkg = blockPkgMap.containsKey(uid)
+                    ? blockPkgMap.get(uid)
+                    : (uidMap.containsKey(au[0]) ? uidMap.get(au[0]) : uid);
+            String label = resolveLabel(context, uid, pkg, labelCache);
+            JSONObject o = new JSONObject();
+            o.put("uid", uid);
+            o.put("pkg", pkg != null ? pkg : "");
+            o.put("name", label + (isSf ? " [SF]" : ""));
+            o.put("sf", isSf);
+            o.put("off", off);
+            o.put("total", tot);
+            o.put("off_per_hr", scrOffH > 0.1 ? round1(off / scrOffH) : 0.0);
+            list.add(o);
+        }
+        Collections.sort(list, (a, b) -> {
+            int cmp = Integer.compare(b.optInt("off", 0), a.optInt("off", 0));
+            return cmp != 0 ? cmp : Integer.compare(b.optInt("total", 0), a.optInt("total", 0));
+        });
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < Math.min(10, list.size()); i++) {
+            out.put(list.get(i));
+        }
+        return out;
+    }
+
+    private static Map<String, Double> parseTopLevelComponents(String compLine) {
+        Map<String, Double> map = new HashMap<>();
+        if (compLine == null || compLine.isEmpty()) return map;
+        Matcher m = TOP_COMP_PAT.matcher(compLine);
+        while (m.find()) {
+            String key = m.group(1);
+            double val = safeDouble(m.group(2));
+            if (val > 0.0) {
+                map.put(key, val);
+            }
+        }
+        return map;
+    }
+
+    private static double getOrZero(Map<String, Double> m, String k) {
+        Double v = m.get(k);
+        return v != null ? v : 0.0;
     }
 
     private static JSONArray parseTopWakelocks(Context context, String t, Map<Integer, String> uidMap, Map<String, String> labelCache) throws JSONException {

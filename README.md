@@ -21,10 +21,10 @@ An open-source, strictly read-only Android battery tracker with optional backgro
      ```
 - **Interactive 5-Tab HTML Report + Export/Import:**
   - **Hourly (default):** Battery use hour by hour with mobile data shown separately from everything else. Tap an hour or drag the handles to pick a period and see its top apps, each with its share of a full battery. Switch between the last 24 hours and the last 7 days. Hourly totals are measured; mobile data and per-app shares are estimated from each app's cycle total and when it was active.
-  - **Trends:** Separate **Overnight Standby (mA & deep-sleep %)** and **Active Day (Non-Overnight) Drain & SOT** charts, Wi-Fi `cnss-kiwi` abort rate vs. screen-off awake %, and filterable (`All` / `Overnight` / `Active Day` / `Mixed`) snapshot table.
-  - **Explorer:** Side-by-side Overnight vs. Active Day split card, hourly drain breakdown, reboot-adjusted per-app power, Secure Folder attribution, and wakelocks.
-  - **App Usage:** Longitudinal per-app battery usage tracker across cycles (`All Cycles` / `Active Day / Mixed` / `Overnight Only`) with interactive per-app trend charts.
-  - **Diagnostics:** Automated findings computed locally from your captured & imported snapshots.
+  - **Trends:** Switchable full-width **Overnight Standby**, **24h Hourly Comparison**, and **Wi-Fi & Awake** charts with pinned Y-axis and tap-to-inspect readouts, plus a filterable (`All` / `Overnight` / `Active Day` / `Mixed`) snapshot table.
+  - **Explorer:** Side-by-side Overnight vs. Active Day + Always On Display breakdown, hourly drain chart with AOD highlights, All / Screen-Off per-app power split, `wakeupap=` network packet wakeup attribution, BLE scan & Wi-Fi multicast lock holders, Secure Folder attribution, and wakelocks.
+  - **App Usage:** Longitudinal per-app battery usage tracker across cycles (`All Cycles` / `Screen-Off` / `Active Day / Mixed` / `Overnight Only`) with interactive per-app trend charts.
+  - **Diagnostics:** Automated findings covering overnight standby, AOD duration & modeled rate, screen-off top drainers, network packet wakeups, and multicast/BLE lock holders.
   - Export/Share standalone `.html` reports or backup/import `.json` snapshot archives (zero personal data is bundled in builds).
 
 ## Installation
