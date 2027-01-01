@@ -331,6 +331,18 @@ public class SnapshotStore {
             }
             copy.put("hourly", sanitizeObjectArray(copy.opt("hourly")));
             copy.put("top_apps", sanitizeObjectArray(copy.opt("top_apps")));
+            if (copy.has("top_off_apps")) {
+                copy.put("top_off_apps", sanitizeObjectArray(copy.opt("top_off_apps")));
+            }
+            if (copy.has("top_wakeupap")) {
+                copy.put("top_wakeupap", sanitizeObjectArray(copy.opt("top_wakeupap")));
+            }
+            if (copy.has("mcast_holders")) {
+                copy.put("mcast_holders", sanitizeObjectArray(copy.opt("mcast_holders")));
+            }
+            if (copy.has("ble_holders")) {
+                copy.put("ble_holders", sanitizeObjectArray(copy.opt("ble_holders")));
+            }
             copy.put("top_wakes", sanitizeObjectArray(copy.opt("top_wakes")));
             JSONArray wls = sanitizeObjectArray(copy.opt("top_wls"));
             for (int i = 0; i < wls.length(); i++) {

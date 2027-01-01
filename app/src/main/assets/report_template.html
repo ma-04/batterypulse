@@ -258,6 +258,71 @@
     cursor: pointer;
   }
   .btn.sec { background: var(--sec); color: var(--fg); border: 1px solid var(--border); font-weight: 600; }
+  .seg {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-btn {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn.active { background: var(--c1); color: #0b0f14; }
+  .chart-frame {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    min-width: 0;
+  }
+  .chart-yaxis {
+    flex: 0 0 auto;
+    display: block;
+  }
+  .svg-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+  }
+  .svg-scroll svg { display: block; }
+  .trend-readout {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--sec);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 10px;
+    margin-top: 8px;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+    line-height: 1.4;
+  }
+  .trend-readout b { color: var(--fg); font-weight: 600; }
+  .trend-readout .up { color: var(--warn); }
+  .trend-readout .down { color: var(--ok); }
+  .holder-sub {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 6px 0 3px;
+  }
+  .holder-sub:first-child { margin-top: 0; }
   .del-btn {
     background: transparent;
     color: var(--bad);
@@ -413,35 +478,29 @@
     <!-- VIEW 1: TRENDS -->
     <div class="view" id="view-trends">
       <div class="kpis" id="kpiStrip"></div>
-      <div class="grid2">
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Overnight Standby Trend (mA)</h2>
-            <span class="badge ok" id="bestNightBadge">Best: —</span>
-          </div>
-          <div class="sub">Screen-off overnight drain &amp; deep-sleep % (dashed = 30 mA target)</div>
-          <svg id="overnightTrendSvg" viewBox="0 0 320 175" width="100%" height="175"></svg>
-        </div>
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Hourly Drain (mA) by Day</h2>
-            <div class="legend" id="hourlyLegend"></div>
-          </div>
-          <div class="sub hr-readout" id="hourlyReadout">—</div>
-          <svg id="daytimeTrendSvg" viewBox="0 0 320 190" width="100%" height="190" style="touch-action:manipulation"></svg>
-        </div>
-      </div>
-
       <div class="panel">
         <div class="panel-head">
-          <h2>Wi-Fi Aborts/hr &amp; Screen-Off Awake %</h2>
-          <div class="legend">
-            <span><i class="dot" style="background:var(--c1)"></i>cnss-kiwi/hr</span>
-            <span><i class="dot" style="background:var(--c3)"></i>Off Awake %</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <h2 id="trendChartTitle">Overnight Standby (mA)</h2>
+            <span class="badge ok" id="bestNightBadge">Best: —</span>
+          </div>
+          <div class="seg" id="trendChartTabs">
+            <button class="seg-btn active" data-chart="overnight">Overnight</button>
+            <button class="seg-btn" data-chart="hourly">24h Hourly</button>
+            <button class="seg-btn" data-chart="wifi">Wi-Fi &amp; Awake</button>
           </div>
         </div>
-        <div class="sub">Tracks kernel Wi-Fi suspend aborts vs. screen-off awake ratio</div>
-        <svg id="wifiTrendSvg" viewBox="0 0 640 175" width="100%" height="175"></svg>
+        <div class="panel-head" style="margin-top:4px;margin-bottom:8px">
+          <div class="sub" id="trendChartSub" style="margin-bottom:0">Screen-off sleep drain vs. 30 mA target</div>
+          <div class="legend" id="trendChartLegend"></div>
+        </div>
+        <div class="chart-frame">
+          <svg id="trendYAxisSvg" class="chart-yaxis" width="38" height="210"></svg>
+          <div class="svg-scroll" id="trendMainWrap">
+            <svg id="trendMainSvg" width="280" height="210" style="touch-action:pan-x pan-y"></svg>
+          </div>
+        </div>
+        <div class="trend-readout" id="trendReadout"><span>—</span></div>
       </div>
 
       <div class="panel">
@@ -496,19 +555,28 @@
           <h2>Hourly Drain (mAh) &amp; Screen-Off Awake %</h2>
           <div class="legend">
             <span><i class="dot" style="background:var(--c1)"></i>Drain mAh</span>
-            <span><i class="dot" style="background:var(--ok)"></i>Sleep &lt;30 mA</span>
+            <span><i class="dot" style="background:var(--ok)"></i>Sleep &lt;35 mA</span>
+            <span><i class="dot" style="background:var(--bad)"></i>AOD active</span>
             <span><i class="dot" style="background:var(--c3)"></i>Off Awake %</span>
           </div>
         </div>
         <div class="sub" id="expHourlySub"></div>
-        <svg id="expHourlySvg" viewBox="0 0 680 190" width="100%" height="190"></svg>
+        <div class="svg-scroll" id="expHourlyWrap">
+          <svg id="expHourlySvg" width="320" height="195"></svg>
+        </div>
       </div>
 
       <div class="grid2">
         <div class="panel">
           <div class="panel-head">
             <h2>Top Power Consumers (mAh)</h2>
-            <span class="badge sf" id="expSfBadge"></span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <div class="seg" id="expAppModeTabs" style="display:none">
+                <button class="seg-btn active" data-mode="all">All</button>
+                <button class="seg-btn" data-mode="off">Screen-Off</button>
+              </div>
+              <span class="badge sf" id="expSfBadge"></span>
+            </div>
           </div>
           <div class="sub" id="expAppSub">Direct modeled power</div>
           <div class="bar-list" id="expApps"></div>
@@ -520,6 +588,25 @@
           </div>
           <div class="sub">Kernel wakeup reasons &amp; partial app wakelocks</div>
           <div id="expWakes" class="bar-list"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Network Packet Wakeups (wakeupap)</h2>
+            <span class="badge" id="expWakeupApBadge">—</span>
+          </div>
+          <div class="sub">Apps receiving network packets that woke the CPU while screen was off</div>
+          <div id="expWakeupAp" class="bar-list"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>BLE Scan &amp; Wi-Fi Multicast Holders</h2>
+            <span class="badge" id="expHoldersBadge">—</span>
+          </div>
+          <div class="sub">UIDs holding Wi-Fi multicast locks or continuous background BLE scans</div>
+          <div id="expHolders" class="bar-list"></div>
         </div>
       </div>
     </div>
@@ -545,7 +632,9 @@
         </div>
         <div class="sub" id="appTrendSub">Select an app from the ranked list below</div>
         <div class="kpis" id="appDetailKpis" style="margin-bottom:10px"></div>
-        <svg id="appTrendSvg" viewBox="0 0 680 185" width="100%" height="185"></svg>
+        <div class="svg-scroll" id="appTrendWrap">
+          <svg id="appTrendSvg" width="320" height="185"></svg>
+        </div>
       </div>
 
       <div class="panel">
@@ -576,9 +665,83 @@ const ns = "http://www.w3.org/2000/svg";
 let VALID = [];
 let activeSnapId = null;
 let trendFilter = "all";
+let trendChartMode = "overnight";
 let explorerFilter = "all";
+let expAppMode = "all";
 let appScope = "all";
 let selectedAppKey = null;
+
+function fmtMins(m) {
+  const v = Math.max(0, Math.round(num(m)));
+  if (v >= 60) {
+    const h = Math.floor(v / 60);
+    const rem = v % 60;
+    return rem ? `${h}h ${rem}m` : `${h}h`;
+  }
+  return `${v}m`;
+}
+
+function sizeSvg1to1(svg, H, minContentW) {
+  const wrap = svg && svg.parentElement;
+  const availW = Math.max(220, Math.round((wrap && wrap.clientWidth) || 280));
+  const W = Math.max(availW, Math.round(minContentW || availW));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("width", String(W));
+  svg.setAttribute("height", String(H));
+  svg.style.width = W + "px";
+  svg.style.height = H + "px";
+  return { W, H, availW, wrap };
+}
+
+function sizePinnedYAxis(ysvg, yW, H) {
+  if (!ysvg) return;
+  ysvg.innerHTML = "";
+  ysvg.setAttribute("viewBox", `0 0 ${yW} ${H}`);
+  ysvg.setAttribute("width", String(yW));
+  ysvg.setAttribute("height", String(H));
+  ysvg.style.width = yW + "px";
+  ysvg.style.height = H + "px";
+  ysvg.style.display = yW > 0 ? "block" : "none";
+}
+
+function scrollWrapToEnd(wrap) {
+  if (wrap && wrap.scrollWidth > wrap.clientWidth) {
+    wrap.scrollLeft = wrap.scrollWidth;
+  }
+}
+
+function resolveFullHourKey(snap, h) {
+  if (h && typeof h.hour_key === "string") {
+    const mk = h.hour_key.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2})$/);
+    if (mk) {
+      return {
+        year: parseInt(mk[1], 10),
+        mo: parseInt(mk[2], 10),
+        da: parseInt(mk[3], 10),
+        hh: parseInt(mk[4], 10),
+        dayKey: `${mk[1]}-${mk[2]}-${mk[3]}`
+      };
+    }
+  }
+  const m = String((h && h.hour) || "").match(/(\d{2})-(\d{2})\s+(\d{1,2})\s*$/);
+  if (!m) return null;
+  const mo = parseInt(m[1], 10);
+  const da = parseInt(m[2], 10);
+  const hh = parseInt(m[3], 10);
+  let snapYr = 0, snapMo = 0;
+  const refStr = String((snap && snap.id) || "") + " " + String((snap && snap.start_clock) || "");
+  const rm = refStr.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (rm) {
+    snapYr = parseInt(rm[1], 10);
+    snapMo = parseInt(rm[2], 10);
+  } else {
+    snapYr = 2000;
+    snapMo = 12;
+  }
+  const yr = mo > snapMo ? snapYr - 1 : snapYr;
+  const dayKey = `${String(yr).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}`;
+  return { year: yr, mo, da, hh, dayKey };
+}
 
 function esc(v) {
   return String(v == null ? "" : v)
@@ -811,7 +974,10 @@ let globalUidPkgMap = new Map();
 function rebuildUidPkgMap(snapshots) {
   const m = new Map();
   (snapshots || []).forEach(s => {
-    (Array.isArray(s.top_apps) ? s.top_apps : []).forEach(a => {
+    const combined = []
+      .concat(Array.isArray(s.top_apps) ? s.top_apps : [])
+      .concat(Array.isArray(s.top_off_apps) ? s.top_off_apps : []);
+    combined.forEach(a => {
       if (a && a.uid && a.pkg && !isSystemUid(a.uid)) {
         const uidKey = String(a.uid).trim() + (a.sf ? ":sf" : "");
         if (!m.has(uidKey)) m.set(uidKey, String(a.pkg).trim());
@@ -833,11 +999,13 @@ function appGroupKey(a) {
   return base + sfSuffix;
 }
 
-function aggregateApps(snapshots) {
+function aggregateApps(snapshots, useOffSplit) {
   const map = new Map();
   let cyclesWithApps = 0;
   snapshots.forEach(s => {
-    const apps = Array.isArray(s.top_apps) ? s.top_apps : [];
+    const apps = useOffSplit
+      ? (Array.isArray(s.top_off_apps) ? s.top_off_apps : [])
+      : (Array.isArray(s.top_apps) ? s.top_apps : []);
     if (!apps.length) return;
     cyclesWithApps++;
     const perSnap = new Map();
@@ -856,6 +1024,7 @@ function aggregateApps(snapshots) {
           cpu_mah: 0,
           scr_mah: 0,
           mob_mah: 0,
+          wifi_mah: 0,
           wl_mah: 0,
           av_mah: 0,
           bt_mah: 0,
@@ -869,6 +1038,7 @@ function aggregateApps(snapshots) {
       p.cpu_mah += num(a.cpu_mah);
       p.scr_mah += num(a.scr_mah);
       p.mob_mah += num(a.mob_mah);
+      p.wifi_mah += num(a.wifi_mah);
       p.wl_mah += num(a.wl_mah);
       p.av_mah += num(a.av_mah);
       p.bt_mah += num(a.bt_mah);
@@ -891,6 +1061,7 @@ function aggregateApps(snapshots) {
           cpuSum: 0,
           scrSum: 0,
           mobSum: 0,
+          wifiSum: 0,
           wlSum: 0,
           avSum: 0,
           btSum: 0,
@@ -911,6 +1082,7 @@ function aggregateApps(snapshots) {
       rec.cpuSum += p.cpu_mah;
       rec.scrSum += p.scr_mah;
       rec.mobSum += p.mob_mah;
+      rec.wifiSum += p.wifi_mah;
       rec.wlSum += p.wl_mah;
       rec.avSum += p.av_mah;
       rec.btSum += p.bt_mah;
@@ -938,6 +1110,7 @@ function aggregateApps(snapshots) {
       avgCpu: round1(r.cpuSum / c),
       avgScr: round1(r.scrSum / c),
       avgMob: round1(r.mobSum / c),
+      avgWifi: round1(r.wifiSum / c),
       avgWl: round1(r.wlSum / c),
       avgAv: round1(r.avSum / c),
       avgBt: round1(r.btSum / c),
@@ -951,12 +1124,53 @@ function aggregateApps(snapshots) {
 function switchView(name) {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === name));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
-  if (name === "usage") drawUsageChart();
+  if (!VALID.length) return;
+  if (name === "usage") {
+    drawUsageChart();
+  } else if (name === "trends") {
+    renderTrendMainChart();
+  } else if (name === "explorer") {
+    const s = VALID.find(x => x.id === activeSnapId);
+    if (s) renderExplorerHourly(s);
+  } else if (name === "apps") {
+    renderAppUsageView();
+  }
 }
+
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (!VALID.length) return;
+    const activeTab = document.querySelector(".tab.active");
+    const view = activeTab ? activeTab.dataset.view : "usage";
+    if (view === "usage") drawUsageChart();
+    else if (view === "trends") renderTrendMainChart();
+    else if (view === "explorer") {
+      const s = VALID.find(x => x.id === activeSnapId);
+      if (s) renderExplorerHourly(s);
+    } else if (view === "apps") renderAppUsageView();
+  }, 120);
+});
 
 function bindStaticListeners() {
   document.querySelectorAll(".tab").forEach(t => {
     t.addEventListener("click", () => switchView(t.dataset.view));
+  });
+  document.querySelectorAll("#trendChartTabs .seg-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      trendChartMode = b.dataset.chart || "overnight";
+      document.querySelectorAll("#trendChartTabs .seg-btn").forEach(x => x.classList.toggle("active", x === b));
+      renderTrendMainChart();
+    });
+  });
+  document.querySelectorAll("#expAppModeTabs .seg-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      expAppMode = b.dataset.mode || "all";
+      document.querySelectorAll("#expAppModeTabs .seg-btn").forEach(x => x.classList.toggle("active", x === b));
+      const s = VALID.find(x => x.id === activeSnapId);
+      if (s) renderExplorerApps(s);
+    });
   });
   const btnCap = document.getElementById("btnEmptyCapture");
   if (btnCap) {
@@ -1000,8 +1214,8 @@ function initDashboard() {
       sub: LATEST_NIGHT
         ? `${Math.round(num(LATEST_NIGHT.overnight.deep_sleep_pct))}% sleep · ${shortDate(LATEST_NIGHT.label)}`
         : "No overnight window yet",
-      cls: LATEST_NIGHT && num(LATEST_NIGHT.overnight.avg_ma) <= 30 ? "good"
-        : (LATEST_NIGHT && num(LATEST_NIGHT.overnight.avg_ma) > 50 ? "warn" : "")
+      cls: LATEST_NIGHT && Math.round(num(LATEST_NIGHT.overnight.avg_ma)) <= 30 ? "good"
+        : (LATEST_NIGHT && Math.round(num(LATEST_NIGHT.overnight.avg_ma)) > 50 ? "warn" : "")
     },
     {
       lbl: "Active Day Usage",
@@ -1040,109 +1254,224 @@ function initDashboard() {
       <div class="kpi-sub">${esc(k.sub)}</div>
     </div>`).join("");
 
-  // Chart 1: Overnight Standby Trend
-  (function drawOvernight() {
-    const svg = document.getElementById("overnightTrendSvg");
-    svg.innerHTML = "";
+  renderTrendMainChart();
+  renderTrendFilterPills();
+  renderSnapshotTable();
+  renderExplorerFilterPills();
+  renderExplorerPills();
+  renderExplorer(LATEST_FULL.id);
+  renderAppScopePills();
+  renderAppUsageView();
+  renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS);
+}
+
+function renderTrendMainChart() {
+  const ysvg = document.getElementById("trendYAxisSvg");
+  const svg = document.getElementById("trendMainSvg");
+  const titleEl = document.getElementById("trendChartTitle");
+  const subEl = document.getElementById("trendChartSub");
+  const legEl = document.getElementById("trendChartLegend");
+  const readEl = document.getElementById("trendReadout");
+  const badgeEl = document.getElementById("bestNightBadge");
+  svg.innerHTML = "";
+  legEl.innerHTML = "";
+
+  const NIGHTS = VALID.filter(s => s.overnight && num(s.overnight.avg_ma) > 0);
+  const BEST_NIGHT = NIGHTS.length ? Math.min(...NIGHTS.map(n => num(n.overnight.avg_ma))) : null;
+  if (BEST_NIGHT != null) {
+    badgeEl.textContent = `Best: ${Math.round(BEST_NIGHT)} mA`;
+  }
+
+  if (trendChartMode === "overnight") {
+    titleEl.textContent = "Overnight Standby (mA)";
+    subEl.textContent = "Screen-off sleep drain vs. 30 mA target · tap any night";
+    badgeEl.style.display = "inline-block";
+    legEl.innerHTML = [
+      '<span><i class="dot" style="background:var(--ok)"></i>&le;30 mA</span>',
+      '<span><i class="dot" style="background:var(--warn)"></i>31–50 mA</span>',
+      '<span><i class="dot" style="background:var(--bad)"></i>&gt;50 mA</span>',
+      '<span><i class="dot" style="background:var(--c4)"></i>Sleep AOD</span>'
+    ].join("");
     if (!NIGHTS.length) {
-      svg.appendChild(svgEl("text", {x:160, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "Capture an overnight cycle to track sleep drain"));
+      sizePinnedYAxis(ysvg, 0, 190);
+      const { W, H } = sizeSvg1to1(svg, 190, 0);
+      readEl.innerHTML = "<span>No overnight sleep window captured yet</span>";
+      svg.appendChild(svgEl("text", {x:W/2, y:H/2, "text-anchor":"middle", fill:"var(--muted)", "font-size":"12"}, "Capture an overnight cycle to track sleep drain"));
       return;
     }
-    document.getElementById("bestNightBadge").textContent = `Best: ${Math.round(BEST_NIGHT)} mA`;
-    const recentNights = NIGHTS.slice(-10);
-    const W=320, H=175, pL=28, pR=24, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
-    const maxY = Math.max(80, ...recentNights.map(n => num(n.overnight.avg_ma) + 12));
-    for (const yv of [0, 25, 50, 75]) {
+    const recent = NIGHTS.slice(-12);
+    const yW = 34, pL = 6, pR = 44, pT = 22, pB = 38;
+    sizePinnedYAxis(ysvg, yW, 210);
+    const minW = pL + pR + recent.length * 46;
+    const { W, H, wrap } = sizeSvg1to1(svg, 210, minW);
+    const pW = W - pL - pR, pH = H - pT - pB;
+    const maxY = Math.max(80, Math.ceil(Math.max(...recent.map(n => num(n.overnight.avg_ma) + 12)) / 20) * 20);
+    for (let k = 0; k <= 4; k++) {
+      const yv = Math.round((maxY / 4) * k);
       const y = pT + pH - (yv / maxY) * pH;
       svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": yv ? "2,3" : "none"}));
-      svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, yv));
+      ysvg.appendChild(svgEl("text", {x:yW-5, y:y+3.5, "text-anchor":"end", fill:"var(--muted)", "font-size":"10", "font-family":"var(--mono)"}, yv));
     }
     const yRec = pT + pH - (30 / maxY) * pH;
-    svg.appendChild(svgEl("line", {x1:pL, y1:yRec, x2:W-pR, y2:yRec, stroke:"var(--ok)", "stroke-dasharray":"4,3", opacity:"0.85"}));
-    svg.appendChild(svgEl("text", {x:W-pR+3, y:yRec+3, fill:"var(--ok)", "font-size":"8.5", "font-family":"var(--mono)"}, "30"));
+    svg.appendChild(svgEl("line", {x1:pL, y1:yRec, x2:W-pR, y2:yRec, stroke:"var(--ok)", "stroke-dasharray":"5,3", "stroke-width":"1.4", opacity:"0.85"}));
+    svg.appendChild(svgEl("text", {x:W-pR+5, y:yRec+3.5, fill:"var(--ok)", "font-size":"10", "font-family":"var(--mono)"}, "30 mA"));
 
-    const step = pW / recentNights.length;
-    recentNights.forEach((s, i) => {
+    const nightAodInfo = s => {
+      if (s.is_sdhms_only) return { mark: false, txt: "AOD not captured" };
+      if (s.overnight && typeof s.overnight.aod_h === "number") {
+        const h = num(s.overnight.aod_h);
+        return {
+          mark: h >= 0.5,
+          txt: h >= 0.1 ? `sleep AOD ${h.toFixed(1)}h` : "sleep AOD off"
+        };
+      }
+      const cycMah = num(s.aod_mah);
+      const mark = s.session_type === "overnight" && cycMah >= 30;
+      return {
+        mark,
+        txt: cycMah >= 10 ? `cycle AOD ${Math.round(cycMah)} mAh` : "cycle AOD low"
+      };
+    };
+
+    const avgAll = Math.round(recent.reduce((a, s) => a + num(s.overnight.avg_ma), 0) / recent.length);
+    const latestN = recent[recent.length - 1];
+    const showDefault = () => {
+      const lv = Math.round(num(latestN.overnight.avg_ma));
+      const aod = nightAodInfo(latestN);
+      readEl.innerHTML = `<span>Latest (${esc(shortDate(latestN.label))}): <b>${lv} mA</b> (${Math.round(num(latestN.overnight.deep_sleep_pct))}% sleep) · ${esc(aod.txt)}</span><span>${recent.length}-night avg <b>${avgAll} mA</b></span>`;
+    };
+    showDefault();
+
+    const step = pW / recent.length;
+    const hl = svgEl("rect", {x:0, y:pT, width:step, height:pH, fill:"var(--fg)", opacity:"0", rx:4, "pointer-events":"none"});
+    svg.appendChild(hl);
+    let selIdx = -1;
+
+    recent.forEach((s, i) => {
       const v = num(s.overnight.avg_ma);
-      const bw = Math.max(10, Math.min(30, step - 8));
-      const x = pL + i * step + (step - bw) / 2;
+      const vDisp = Math.round(v);
+      const bw = Math.max(20, Math.min(38, step - 14));
+      const cx = pL + i * step + step / 2;
+      const x = cx - bw / 2;
       const bh = (v / maxY) * pH;
-      const col = v <= 30 ? "var(--ok)" : (v <= 52 ? "var(--warn)" : "var(--bad)");
-      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:col}));
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:pT+pH-bh-5, "text-anchor":"middle", fill:"var(--fg)", "font-size":"9", "font-family":"var(--mono)", "font-weight":"600", stroke:"var(--card)", "stroke-width":"3", "paint-order":"stroke"}, Math.round(v)));
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8"}, shortDate(s.label)));
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, Math.round(num(s.overnight.deep_sleep_pct)) + "%"));
+      const col = vDisp <= 30 ? "var(--ok)" : (vDisp <= 50 ? "var(--warn)" : "var(--bad)");
+      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:3, fill:col, opacity:"0.9"}));
+
+      const aod = nightAodInfo(s);
+      if (aod.mark) {
+        svg.appendChild(svgEl("rect", {x, y:pT+pH-4, width:bw, height:4, rx:1.5, fill:"var(--c4)"}));
+      }
+      svg.appendChild(svgEl("text", {
+        x:cx, y:pT+pH-bh-6, "text-anchor":"middle", fill:"var(--fg)",
+        "font-size":"10", "font-family":"var(--mono)", "font-weight":"600",
+        stroke:"var(--card)", "stroke-width":"3", "paint-order":"stroke"
+      }, vDisp));
+      svg.appendChild(svgEl("text", {x:cx, y:H-20, "text-anchor":"middle", fill:"var(--muted)", "font-size":"10"}, shortDate(s.label)));
+      svg.appendChild(svgEl("text", {x:cx, y:H-6, "text-anchor":"middle", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, Math.round(num(s.overnight.deep_sleep_pct)) + "%"));
+
+      const hit = svgEl("rect", {x:pL + i * step, y:pT, width:step, height:pH+24, fill:"transparent", style:"cursor:pointer"});
+      hit.addEventListener("click", () => {
+        if (selIdx === i) {
+          selIdx = -1;
+          hl.setAttribute("opacity", "0");
+          showDefault();
+          return;
+        }
+        selIdx = i;
+        hl.setAttribute("x", String(pL + i * step));
+        hl.setAttribute("opacity", "0.06");
+        const ov = s.overnight;
+        const ovMah = Math.round(num(ov.drain_mah) || (num(ov.avg_ma) * num(ov.hours)));
+        const hasDrop = ov.pct_drop != null && num(ov.pct_drop) > 0;
+        const dropPart = hasDrop
+          ? (ovMah > 0 ? `−${round1(ov.pct_drop)}% (${ovMah} mAh)` : `−${round1(ov.pct_drop)}%`)
+          : (ovMah > 0 ? `${ovMah} mAh` : "");
+        const parts = [`<b>${esc(s.label)}</b> (${esc(ov.window || "sleep")}): <b>${vDisp} mA</b>`];
+        if (dropPart) parts.push(esc(dropPart));
+        parts.push(`${Math.round(num(ov.deep_sleep_pct))}% sleep`);
+        parts.push(esc(aod.txt));
+        readEl.innerHTML = `<span>${parts.join(" · ")}</span>`;
+      });
+      svg.appendChild(hit);
     });
-  })();
+    scrollWrapToEnd(wrap);
+    return;
+  }
 
-  // Chart 2: Hourly drain (mA) by clock hour — today bars, yesterday ticks,
-  // earlier days as a range band, aligned screen-on strip, tap to inspect.
-  (function drawHourlyByDay() {
-    const svg = document.getElementById("daytimeTrendSvg");
-    const legend = document.getElementById("hourlyLegend");
-    const readout = document.getElementById("hourlyReadout");
-    svg.innerHTML = "";
-    legend.innerHTML = "";
+  if (trendChartMode === "hourly") {
+    titleEl.textContent = "Hourly Drain (mA) by Clock Hour";
+    subEl.textContent = "Latest day vs. previous captured day & typical band, with SOT strip · tap any hour";
+    badgeEl.style.display = "none";
 
-    // Merge hourly rows across snapshots; snapshots overlap (each covers since last
-    // charge), so a later snapshot's reading for the same hour wins.
     const byHour = new Map();
     VALID.forEach(s => {
       (Array.isArray(s.hourly) ? s.hourly : []).forEach(h => {
-        const m = String((h && h.hour) || "").match(/(\d{2})-(\d{2})\s+(\d{1,2})\s*$/);
-        if (!m) return;
-        const hh = parseInt(m[3], 10);
-        if (!(hh >= 0 && hh <= 23)) return;
+        const parsed = resolveFullHourKey(s, h);
+        if (!parsed || !(parsed.hh >= 0 && parsed.hh <= 23)) return;
         const ma = num(h.rate_ma) > 0 ? num(h.rate_ma) : num(h.drain_mah);
         if (ma <= 0) return;
-        byHour.set(`${m[1]}-${m[2]} ${String(hh).padStart(2, "0")}`,
-          { day: `${m[1]}-${m[2]}`, hh, ma, sot: Math.max(0, num(h.scr_on_m)) });
+        const fullKey = `${parsed.dayKey} ${String(parsed.hh).padStart(2, "0")}`;
+        byHour.set(fullKey, {
+          day: parsed.dayKey,
+          mo: parsed.mo,
+          da: parsed.da,
+          hh: parsed.hh,
+          ma,
+          sot: Math.max(0, num(h.scr_on_m)),
+          doze: Math.max(0, num(h.doze_m))
+        });
       });
     });
     if (!byHour.size) {
-      readout.textContent = "";
-      svg.appendChild(svgEl("text", {x:160, y:95, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "No hourly history yet — capture a cycle"));
+      sizePinnedYAxis(ysvg, 0, 190);
+      const { W, H } = sizeSvg1to1(svg, 190, 0);
+      readEl.innerHTML = "<span>No hourly history captured yet</span>";
+      svg.appendChild(svgEl("text", {x:W/2, y:H/2, "text-anchor":"middle", fill:"var(--muted)", "font-size":"12"}, "Capture a cycle to view 24-hour drain comparison"));
       return;
     }
 
-    // Group by day; order chronologically, handling Dec→Jan year wrap.
     const days = new Map();
     byHour.forEach(r => {
       if (!days.has(r.day)) days.set(r.day, new Array(24).fill(null));
       days.get(r.day)[r.hh] = r;
     });
-    const dayKeys = Array.from(days.keys());
-    const lastMonth = Math.max(...dayKeys.map(k => parseInt(k.slice(0, 2), 10)));
-    const ord = k => {
-      const mo = parseInt(k.slice(0, 2), 10);
-      const yr = (lastMonth <= 2 && mo >= 11) ? -1 : 0;
-      return yr * 10000 + mo * 100 + parseInt(k.slice(3), 10);
-    };
-    dayKeys.sort((a, b) => ord(a) - ord(b));
+    const dayKeys = Array.from(days.keys()).sort((a, b) => a.localeCompare(b));
     const shown = dayKeys.slice(-8);
     const today = shown[shown.length - 1];
     const yest = shown.length > 1 ? shown[shown.length - 2] : null;
-    const priors = shown.slice(0, -1);            // baseline: up to 7 previous days
+    const priors = shown.slice(0, -1);
     const T = days.get(today);
     const Y = yest ? days.get(yest) : new Array(24).fill(null);
     const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-    const fmtDay = k => `${MON[parseInt(k.slice(0, 2), 10) - 1] || k.slice(0, 2)} ${parseInt(k.slice(3), 10)}`;
+    const fmtDay = k => {
+      const parts = k.split("-");
+      const mo = parseInt(parts[1], 10);
+      const da = parseInt(parts[2], 10);
+      return `${MON[mo - 1] || parts[1]} ${da}`;
+    };
 
-    // Per-hour range across prior days: IQR with ≥3 samples, else min–max.
     const quant = (arr, q) => {
       const pos = (arr.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
       return arr[lo] + (arr[hi] - arr[lo]) * (pos - lo);
     };
+    let usedIqr = false;
     const band = new Array(24).fill(null).map((_, hh) => {
       const v = priors.map(k => days.get(k)[hh]).filter(Boolean).map(r => r.ma).sort((a, b) => a - b);
       if (v.length < 2) return null;
-      return v.length >= 3 ? { lo: quant(v, 0.25), hi: quant(v, 0.75) } : { lo: v[0], hi: v[v.length - 1] };
+      if (v.length >= 3) {
+        usedIqr = true;
+        return { lo: quant(v, 0.25), hi: quant(v, 0.75) };
+      }
+      return { lo: v[0], hi: v[v.length - 1] };
     });
 
-    // Layout
-    const W=320, pL=28, pR=8, pW=W-pL-pR, slotW=pW/24, barW=7.5;
-    const mT=10, mB=134, mH=mB-mT;               // main mA area
-    const sT=140, sB=162, sH=sB-sT;              // SOT strip
+    const yW = 36, pL = 6, pR = 12;
+    sizePinnedYAxis(ysvg, yW, 215);
+    const minW = pL + pR + 24 * 24;
+    const { W, H, wrap } = sizeSvg1to1(svg, 215, minW);
+    const pW = W - pL - pR, slotW = pW / 24, barW = Math.max(12, slotW - 8);
+    const mT = 12, mB = 148, mH = mB - mT;
+    const sT = 156, sB = 184, sH = sB - sT;
     const xC = hh => pL + (hh + 0.5) * slotW;
     let peak = 0;
     T.forEach(r => { if (r && r.ma > peak) peak = r.ma; });
@@ -1152,20 +1481,18 @@ function initDashboard() {
     const maxMa = Math.max(200, Math.ceil(peak / step) * step);
     const yOf = v => mB - (Math.min(v, maxMa) / maxMa) * mH;
 
-    // Night shading 00–05
-    svg.appendChild(svgEl("rect", {x:pL, y:mT, width:6*slotW, height:mH, fill:"var(--sec)", opacity:"0.45"}));
+    svg.appendChild(svgEl("rect", {x:pL, y:mT, width:6*slotW, height:mH, fill:"var(--sec)", opacity:"0.5"}));
     for (let yv = 0; yv <= maxMa; yv += step) {
       const y = yOf(yv);
       svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": yv ? "2,3" : "none"}));
-      svg.appendChild(svgEl("text", {x:pL-4, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"8.5", "font-family":"var(--mono)"}, yv));
+      ysvg.appendChild(svgEl("text", {x:yW-5, y:y+3.5, "text-anchor":"end", fill:"var(--muted)", "font-size":"10", "font-family":"var(--mono)"}, yv));
     }
 
-    // Range band (stepped so each hour reads as its own slot); breaks on gaps.
     let segTop = [], segBot = [];
     const flushBand = () => {
       if (segTop.length) {
         const d = "M" + segTop.join(" L") + " L" + segBot.reverse().join(" L") + " Z";
-        svg.appendChild(svgEl("path", {d, fill:"var(--muted)", opacity:"0.15", stroke:"none"}));
+        svg.appendChild(svgEl("path", {d, fill:"var(--muted)", opacity:"0.16", stroke:"none"}));
       }
       segTop = []; segBot = [];
     };
@@ -1177,147 +1504,162 @@ function initDashboard() {
     });
     flushBand();
 
-    // Today bars
     T.forEach((r, hh) => {
       if (!r) return;
       const y = yOf(r.ma);
-      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y, width:barW, height:Math.max(1, mB-y), rx:1.5, fill:"var(--c1)", opacity:"0.92"}));
+      const fill = (r.sot < 1 && r.doze >= 15) ? "var(--bad)" : "var(--c1)";
+      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y, width:barW, height:Math.max(2, mB-y), rx:2.5, fill, opacity:"0.9"}));
     });
-    // Yesterday ticks
     Y.forEach((r, hh) => {
       if (!r) return;
-      svg.appendChild(svgEl("rect", {x:xC(hh)-4.5, y:yOf(r.ma)-1, width:9, height:2, rx:1, fill:"var(--c4)", stroke:"var(--card)", "stroke-width":"0.8"}));
+      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2-1, y:yOf(r.ma)-1.5, width:barW+2, height:3, rx:1.5, fill:"var(--c4)", stroke:"var(--card)", "stroke-width":"0.8"}));
     });
 
-    // SOT strip (today)
-    svg.appendChild(svgEl("text", {x:pL-4, y:sT+sH/2+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, "SOT"));
+    ysvg.appendChild(svgEl("text", {x:yW-5, y:sT+sH/2+3.5, "text-anchor":"end", fill:"var(--muted)", "font-size":"9.5", "font-family":"var(--mono)"}, "SOT"));
     T.forEach((r, hh) => {
       if (!r) return;
-      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y:sT, width:barW, height:sH, rx:1.5, fill:"var(--sec)", opacity:"0.65"}));
+      svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y:sT, width:barW, height:sH, rx:2, fill:"var(--sec)", opacity:"0.75"}));
       const fh = (Math.min(60, r.sot) / 60) * sH;
-      if (fh > 0) svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y:sB-fh, width:barW, height:fh, rx:1.5, fill:"var(--c1)", opacity:"0.55"}));
+      if (fh > 0) svg.appendChild(svgEl("rect", {x:xC(hh)-barW/2, y:sB-fh, width:barW, height:fh, rx:2, fill:"var(--c1)", opacity:"0.65"}));
     });
 
-    for (let hh = 0; hh < 24; hh += 3) {
-      svg.appendChild(svgEl("text", {x:xC(hh), y:179, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8", "font-family":"var(--mono)"}, String(hh).padStart(2, "0")));
+    for (let hh = 0; hh < 24; hh += 2) {
+      svg.appendChild(svgEl("text", {x:xC(hh), y:204, "text-anchor":"middle", fill:"var(--muted)", "font-size":"10", "font-family":"var(--mono)"}, String(hh).padStart(2, "0")));
     }
 
-    // Legend: shape-matched keys
     const leg = [`<span><i class="dot" style="background:var(--c1)"></i>${esc(fmtDay(today))}</span>`];
-    if (yest) leg.push(`<span><i style="display:inline-block;width:10px;height:2.5px;border-radius:1px;background:var(--c4)"></i>${esc(fmtDay(yest))}</span>`);
-    if (band.some(Boolean)) leg.push(`<span><i class="dot" style="background:var(--muted);opacity:.35"></i>${priors.length}d range</span>`);
-    legend.innerHTML = leg.join("");
+    if (T.some(r => r && r.sot < 1 && r.doze >= 15)) leg.push('<span><i class="dot" style="background:var(--bad)"></i>AOD active</span>');
+    if (yest) leg.push(`<span><i style="display:inline-block;width:10px;height:3px;border-radius:1px;background:var(--c4)"></i>${esc(fmtDay(yest))}</span>`);
+    if (band.some(Boolean)) {
+      const bandLbl = usedIqr ? "typical (middle 50%)" : `${priors.length}d min–max`;
+      leg.push(`<span><i class="dot" style="background:var(--muted);opacity:.35"></i>${esc(bandLbl)}</span>`);
+    }
+    legEl.innerHTML = leg.join("");
 
-    // Readout
     const sameHrs = T.map((r, hh) => (r && Y[hh]) ? hh : -1).filter(hh => hh >= 0);
     const avg = arr => arr.length ? Math.round(arr.reduce((a, v) => a + v, 0) / arr.length) : 0;
     const todayAvg = avg(T.filter(Boolean).map(r => r.ma));
     const defaultReadout = () => {
       if (!sameHrs.length) {
-        readout.innerHTML = `Today <b>${todayAvg} mA</b> avg <span style="opacity:.7">· tap an hour</span>`;
+        readEl.innerHTML = `<span>${esc(fmtDay(today))} avg <b>${todayAvg} mA</b></span><span>Tap an hour to compare</span>`;
         return;
       }
       const tA = avg(sameHrs.map(hh => T[hh].ma)), yA = avg(sameHrs.map(hh => Y[hh].ma));
       const pct = yA > 0 ? Math.round(((tA - yA) / yA) * 100) : 0;
       const cls = pct > 0 ? "up" : "down";
-      readout.innerHTML = `Today <b>${tA}</b> vs Yest <b>${yA}</b> mA <span class="${cls}">(${pct > 0 ? "+" : ""}${pct}%)</span> <span style="opacity:.7">· tap an hour</span>`;
-    };
-    const hourReadout = hh => {
-      const r = T[hh], y = Y[hh], b = band[hh];
-      const parts = [`<b>${String(hh).padStart(2, "0")}:00</b>`];
-      parts.push(r ? `<b>${Math.round(r.ma)} mA</b> (${Math.round(r.sot)}m SOT)` : "today —");
-      if (y) parts.push(`Yest ${Math.round(y.ma)}`);
-      if (b) parts.push(`usual ${Math.round(b.lo)}–${Math.round(b.hi)}`);
-      readout.innerHTML = parts.join(" · ");
+      readEl.innerHTML = `<span>${esc(fmtDay(today))} <b>${tA}</b> vs ${esc(fmtDay(yest))} <b>${yA}</b> mA <span class="${cls}">(${pct > 0 ? "+" : ""}${pct}%)</span></span><span>Tap any hour</span>`;
     };
     defaultReadout();
 
-    // Tap-to-inspect hit zones
     const hl = svgEl("rect", {x:0, y:mT, width:slotW, height:sB-mT, fill:"var(--fg)", opacity:"0", "pointer-events":"none"});
     svg.appendChild(hl);
     let selected = -1;
-    for (let hh = 0; hh < 24; hh++) {
-      const z = svgEl("rect", {x:pL + hh * slotW, y:mT, width:slotW, height:sB-mT, fill:"transparent", style:"cursor:pointer"});
-      z.addEventListener("click", () => {
-        if (selected === hh) {
-          selected = -1; hl.setAttribute("opacity", "0"); defaultReadout(); return;
-        }
-        selected = hh;
-        hl.setAttribute("x", String(pL + hh * slotW)); hl.setAttribute("opacity", "0.06");
-        hourReadout(hh);
-      });
-      svg.appendChild(z);
+    const pickHour = hh => {
+      if (selected === hh) {
+        selected = -1; hl.setAttribute("opacity", "0"); defaultReadout(); return;
+      }
+      selected = hh;
+      hl.setAttribute("x", String(pL + hh * slotW)); hl.setAttribute("opacity", "0.08");
+      const r = T[hh], y = Y[hh], b = band[hh];
+      const parts = [`<b>${String(hh).padStart(2, "0")}:00</b>`];
+      parts.push(r ? `<b>${Math.round(r.ma)} mA</b> (${Math.round(r.sot)}m SOT${r.doze >= 5 ? `, ${Math.round(r.doze)}m AOD` : ""})` : `${esc(fmtDay(today))} —`);
+      if (y) parts.push(`${esc(fmtDay(yest))} ${Math.round(y.ma)} mA`);
+      if (b) parts.push(`typical ${Math.round(b.lo)}–${Math.round(b.hi)}`);
+      readEl.innerHTML = `<span>${parts.join(" · ")}</span>`;
+    };
+    const tapCatcher = svgEl("rect", {x:pL, y:mT, width:pW, height:sB-mT, fill:"transparent", style:"cursor:pointer"});
+    tapCatcher.addEventListener("click", ev => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const svgX = ((ev.clientX - rect.left) / rect.width) * W;
+      const hh = Math.max(0, Math.min(23, Math.floor((svgX - pL) / slotW)));
+      pickHour(hh);
+    });
+    svg.appendChild(tapCatcher);
+    const lastActiveHr = T.reduce((acc, r, idx) => r ? idx : acc, 0);
+    if (wrap && wrap.scrollWidth > wrap.clientWidth) {
+      const targetX = pL + (lastActiveHr + 1) * slotW - wrap.clientWidth + 16;
+      wrap.scrollLeft = targetX > 24 ? targetX : 0;
     }
-  })();
+    return;
+  }
 
   // Chart 3: Wi-Fi Aborts/hr & Off Awake %
-  (function drawWifiTrend() {
-    const fulls = VALID.filter(s => !s.is_sdhms_only && num(s.on_battery_h) >= 1).slice(-12);
-    const svg = document.getElementById("wifiTrendSvg");
-    svg.innerHTML = "";
-    if (!fulls.length) {
-      svg.appendChild(svgEl("text", {x:320, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "Need at least 1h on battery for Wi-Fi trend"));
-      return;
-    }
-    const W=640, H=175, pL=34, pR=32, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
-    const maxC = Math.max(300, ...fulls.map(s => num(s.cnss_per_hr) + 30));
-    for (let k = 0; k <= 3; k++) {
-      const yv = Math.round((maxC / 3) * k);
-      const y = pT + pH - (yv / maxC) * pH;
-      svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
-      svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, yv));
-    }
-    const step = pW / fulls.length;
-    const pts = [];
-    const lblNodes = [];
-    fulls.forEach((s, i) => {
-      const cnss = num(s.cnss_per_hr);
-      const awk = num(s.screen_off_awk_pct);
-      const bw = Math.max(12, Math.min(34, step - 12));
-      const x = pL + i * step + (step - bw) / 2;
-      const bh = (cnss / maxC) * pH;
-      svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:"var(--c1)", opacity:"0.85"}));
-      const py = pT + pH - (Math.min(50, awk) / 50) * pH;
-      pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
-      const barTop = pT + pH - bh;
-      const closeToDot = Math.abs(py - (barTop - 4)) < 14;
-      lblNodes.push({
-        x: x + bw / 2,
-        y: closeToDot ? Math.min(pT + pH - 4, barTop + 11) : barTop - 4,
-        txt: Math.round(cnss),
-        inside: closeToDot
-      });
-      const parts = String(s.label || "").trim().split(/\s+/);
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8.5"}, shortDate(s.label)));
-      svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, parts[2] || sessionShortTag(s.session_type)));
-    });
-    if (pts.length > 1) {
-      svg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"2"}));
-    }
-    pts.forEach(p => {
-      const [cx, cy] = p.split(",");
-      svg.appendChild(svgEl("circle", {cx, cy, r:"2.8", fill:"var(--c3)"}));
-    });
-    lblNodes.forEach(l => {
-      svg.appendChild(svgEl("text", {
-        x:l.x, y:l.y, "text-anchor":"middle",
-        fill: l.inside ? "#ffffff" : "var(--c1)",
-        "font-size":"8.5", "font-family":"var(--mono)", "font-weight":"600",
-        stroke: l.inside ? "none" : "var(--card)", "stroke-width":"3", "paint-order":"stroke"
-      }, l.txt));
-    });
-    svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "50%"));
-    svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0%"));
-  })();
+  titleEl.textContent = "Wi-Fi Aborts/hr & Screen-Off Awake %";
+  subEl.textContent = "Kernel Wi-Fi suspend aborts (bars) vs. screen-off awake ratio (line) · tap a cycle";
+  badgeEl.style.display = "none";
+  legEl.innerHTML = [
+    '<span><i class="dot" style="background:var(--c1)"></i>cnss-kiwi/hr</span>',
+    '<span><i class="dot" style="background:var(--c3)"></i>Off Awake %</span>'
+  ].join("");
+  const fulls = VALID.filter(s => !s.is_sdhms_only && num(s.on_battery_h) >= 1).slice(-12);
+  if (!fulls.length) {
+    sizePinnedYAxis(ysvg, 0, 190);
+    const { W, H } = sizeSvg1to1(svg, 190, 0);
+    readEl.innerHTML = "<span>Need at least 1h on battery for Wi-Fi trend</span>";
+    svg.appendChild(svgEl("text", {x:W/2, y:H/2, "text-anchor":"middle", fill:"var(--muted)", "font-size":"12"}, "Need at least 1h on battery for Wi-Fi trend"));
+    return;
+  }
+  const yW = 36, pL = 6, pR = 40, pT = 22, pB = 38;
+  sizePinnedYAxis(ysvg, yW, 210);
+  const minW = pL + pR + fulls.length * 48;
+  const { W, H, wrap } = sizeSvg1to1(svg, 210, minW);
+  const pW = W - pL - pR, pH = H - pT - pB;
+  const maxC = Math.max(300, Math.ceil(Math.max(...fulls.map(s => num(s.cnss_per_hr) + 30)) / 100) * 100);
+  const maxAwk = Math.min(100, Math.max(50, Math.ceil(Math.max(0, ...fulls.map(s => num(s.screen_off_awk_pct))) / 10) * 10));
+  for (let k = 0; k <= 3; k++) {
+    const yv = Math.round((maxC / 3) * k);
+    const y = pT + pH - (yv / maxC) * pH;
+    svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
+    ysvg.appendChild(svgEl("text", {x:yW-5, y:y+3.5, "text-anchor":"end", fill:"var(--muted)", "font-size":"10", "font-family":"var(--mono)"}, yv));
+  }
+  const latestF = fulls[fulls.length - 1];
+  const showWifiDefault = () => {
+    readEl.innerHTML = `<span>Latest (${esc(shortDate(latestF.label))}): <b>${Math.round(num(latestF.cnss_per_hr))}/hr</b> (${Math.round(num(latestF.cnss_cnt))} total) · <b>${num(latestF.screen_off_awk_pct).toFixed(1)}%</b> off-awake · mcast <b>${num(latestF.mcast_h).toFixed(1)}h</b></span>`;
+  };
+  showWifiDefault();
 
-  renderTrendFilterPills();
-  renderSnapshotTable();
-  renderExplorerFilterPills();
-  renderExplorerPills();
-  renderExplorer(LATEST_FULL.id);
-  renderAppScopePills();
-  renderAppUsageView();
-  renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS);
+  const step = pW / fulls.length;
+  const hl = svgEl("rect", {x:0, y:pT, width:step, height:pH, fill:"var(--fg)", opacity:"0", rx:4, "pointer-events":"none"});
+  svg.appendChild(hl);
+  const pts = [];
+  let selW = -1;
+  fulls.forEach((s, i) => {
+    const cnss = num(s.cnss_per_hr);
+    const awk = num(s.screen_off_awk_pct);
+    const bw = Math.max(18, Math.min(38, step - 14));
+    const cx = pL + i * step + step / 2;
+    const x = cx - bw / 2;
+    const bh = (cnss / maxC) * pH;
+    svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:3, fill:"var(--c1)", opacity:"0.82"}));
+    const py = pT + pH - (Math.min(maxAwk, awk) / maxAwk) * pH;
+    pts.push(`${cx.toFixed(1)},${py.toFixed(1)}`);
+
+    svg.appendChild(svgEl("text", {x:cx, y:H-20, "text-anchor":"middle", fill:"var(--muted)", "font-size":"10"}, shortDate(s.label)));
+    svg.appendChild(svgEl("text", {x:cx, y:H-6, "text-anchor":"middle", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, `${Math.round(cnss)}/h`));
+
+    const hit = svgEl("rect", {x:pL + i * step, y:pT, width:step, height:pH+24, fill:"transparent", style:"cursor:pointer"});
+    hit.addEventListener("click", () => {
+      if (selW === i) {
+        selW = -1; hl.setAttribute("opacity", "0"); showWifiDefault(); return;
+      }
+      selW = i;
+      hl.setAttribute("x", String(pL + i * step)); hl.setAttribute("opacity", "0.06");
+      const wapTxt = (!s.is_sdhms_only && ("wakeupap_off" in s)) ? ` · wakeupap <b>${Math.round(num(s.wakeupap_off))}x</b> off` : "";
+      readEl.innerHTML = `<span><b>${esc(s.label)}</b>: <b>${Math.round(cnss)}/hr</b> aborts · <b>${awk.toFixed(1)}%</b> off-awake · FSD ${Math.round(num(s.fsd_min))}m · mcast ${num(s.mcast_h).toFixed(1)}h${wapTxt}</span>`;
+    });
+    svg.appendChild(hit);
+  });
+  if (pts.length > 1) {
+    svg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"2.2", "pointer-events":"none"}));
+  }
+  pts.forEach(p => {
+    const [cx, cy] = p.split(",");
+    svg.appendChild(svgEl("circle", {cx, cy, r:"3.5", fill:"var(--c3)", "pointer-events":"none"}));
+  });
+  svg.appendChild(svgEl("text", {x:W-pR+5, y:pT+4, fill:"var(--c3)", "font-size":"10", "font-family":"var(--mono)"}, `${maxAwk}%`));
+  svg.appendChild(svgEl("text", {x:W-pR+5, y:pT+pH+3, fill:"var(--c3)", "font-size":"10", "font-family":"var(--mono)"}, "0%"));
+  scrollWrapToEnd(wrap);
 }
 
 function buildFilterDefs(list) {
@@ -1375,7 +1717,16 @@ function renderSnapshotTable() {
     const dayStr = s.daytime && num(s.daytime.avg_ma) > 0 ? `${Math.round(num(s.daytime.avg_ma))} mA` : "—";
     const nightMa = s.overnight ? num(s.overnight.avg_ma) : 0;
     const nightStr = s.overnight && nightMa > 0 ? `${Math.round(nightMa)} mA` : "—";
-    const nightCls = s.overnight && nightMa > 0 && nightMa <= 30 ? "good" : "";
+    const nightCls = s.overnight && nightMa > 0
+      ? (Math.round(nightMa) <= 30 ? "good" : (Math.round(nightMa) > 50 ? "warn" : ""))
+      : "";
+
+    const aodCell = s.is_sdhms_only
+      ? "—"
+      : (num(s.aod_h) >= 0.1
+          ? `${num(s.aod_h).toFixed(1)}h`
+          : `${Math.round(num(s.aod_mah))}mAh`);
+    const aodCls = (!s.is_sdhms_only && (num(s.aod_h) >= 1.5 || num(s.aod_mah) >= 60)) ? "warn" : "";
 
     tr.innerHTML = `
       <td><strong>${esc(s.label)}</strong></td>
@@ -1389,7 +1740,7 @@ function renderSnapshotTable() {
       <td class="num">${num(s.screen_off_awk_pct).toFixed(1)}%</td>
       <td class="num">${s.is_sdhms_only ? "0h" : mcastH.toFixed(1) + "h"}</td>
       <td class="num">${s.is_sdhms_only ? "—" : Math.round(num(s.fsd_min)) + "m"}</td>
-      <td class="num">${s.is_sdhms_only ? "0" : Math.round(num(s.aod_mah))}</td>
+      <td class="num ${esc(aodCls)}">${esc(aodCell)}</td>
       <td>${statusBadge}</td>`;
     tr.addEventListener("click", () => {
       if (explorerFilter !== "all" && s.session_type !== explorerFilter) {
@@ -1455,12 +1806,19 @@ function renderExplorer(id) {
     delBtn.style.display = "inline-block";
   }
 
+  const aodVal = num(s.aod_h) >= 0.1
+    ? `AOD ${num(s.aod_h).toFixed(1)}h`
+    : `Mob ${Math.round(num(s.mob_mah))}`;
+  const aodSub = num(s.aod_h) >= 0.1
+    ? `${Math.round(num(s.aod_mah))} mAh · Mob ${Math.round(num(s.mob_mah))} · BT ${Math.round(num(s.bt_mah))}`
+    : `AOD ${Math.round(num(s.aod_mah))} · BT ${Math.round(num(s.bt_mah))} mAh`;
+
   const ek = [
     { lbl: "On Battery", val: `${num(s.on_battery_h).toFixed(1)}h`, sub: `SOT ${Math.round(num(s.screen_on_m))}m (${Math.round(num(s.screen_on_cnt))}x)` },
     { lbl: "Discharge", val: `${Math.round(num(s.discharge_mah))} mAh`, sub: `avg ${Math.round(num(s.avg_ma))} mA` },
     { lbl: "Screen-Off", val: `${Math.round(num(s.off_ma))} mA`, sub: `${num(s.screen_off_awk_pct).toFixed(1)}% awake · ${Math.round(num(s.deep_doze_pct))}% deep` },
     { lbl: "Wi-Fi / FSD", val: `${Math.round(num(s.cnss_cnt))} aborts`, sub: `FSD ${Math.round(num(s.fsd_min))}m · mcast ${num(s.mcast_h).toFixed(1)}h` },
-    { lbl: "Radios & AOD", val: `Mob ${Math.round(num(s.mob_mah))}`, sub: `AOD ${Math.round(num(s.aod_mah))} · BT ${Math.round(num(s.bt_mah))} mAh` }
+    { lbl: "Radios & AOD", val: aodVal, sub: aodSub }
   ];
   document.getElementById("expKpis").innerHTML = ek.map(k => `
     <div class="kpi" style="background:var(--sec)">
@@ -1469,9 +1827,10 @@ function renderExplorer(id) {
       <div class="kpi-sub">${esc(k.sub)}</div>
     </div>`).join("");
 
-  // Overnight vs. Active Day Split Comparison Row
+  // Overnight vs. Active Day Split Comparison Row (+ AOD Impact card when active)
   const splitEl = document.getElementById("expSplit");
-  if (s.overnight || s.daytime) {
+  const showAodCard = !s.is_sdhms_only && (num(s.aod_h) >= 0.25 || num(s.aod_mah) >= 20);
+  if (s.overnight || s.daytime || showAodCard) {
     splitEl.style.display = "grid";
     const nightCard = s.overnight && num(s.overnight.avg_ma) > 0
       ? `<div class="split-card">
@@ -1482,7 +1841,7 @@ function renderExplorer(id) {
           <div class="split-metrics">
             <span><strong>${num(s.overnight.hours).toFixed(1)}h</strong></span>
             <span>${Math.round(num(s.overnight.drain_mah) || num(s.overnight.avg_ma) * num(s.overnight.hours))} mAh</span>
-            <span class="${num(s.overnight.avg_ma) <= 30 ? "good" : (num(s.overnight.avg_ma) > 50 ? "warn" : "")}">${Math.round(num(s.overnight.avg_ma))} mA</span>
+            <span class="${Math.round(num(s.overnight.avg_ma)) <= 30 ? "good" : (Math.round(num(s.overnight.avg_ma)) > 50 ? "warn" : "")}">${Math.round(num(s.overnight.avg_ma))} mA</span>
             <span>${Math.round(num(s.overnight.deep_sleep_pct))}% deep sleep</span>
           </div>
         </div>`
@@ -1513,107 +1872,58 @@ function renderExplorer(id) {
           <div class="muted" style="font-size:11px">Pure overnight cycle with no separate active daytime window.</div>
         </div>`;
 
-    splitEl.innerHTML = nightCard + dayCard;
+    let aodCard = "";
+    if (showAodCard) {
+      const aodHVal = num(s.aod_h);
+      const aodMahVal = num(s.aod_mah);
+      const modeledRate = (aodHVal >= 0.5 && aodMahVal > 0) ? round1(aodMahVal / aodHVal) : 0;
+      const aodOn = num(s.aod_on_ma);
+      const aodOff = num(s.aod_off_ma);
+      const aodOnH = num(s.aod_on_h);
+      const aodOffH = num(s.aod_off_h);
+      let obsLine = "";
+      if (aodOn > 0 && aodOff > 0) {
+        obsLine = `Unmixed screen-off: <strong>${aodOn.toFixed(1)} mA</strong> with AOD (${aodOnH.toFixed(1)}h) · <strong>${aodOff.toFixed(1)} mA</strong> without (${aodOffH.toFixed(1)}h)`;
+      } else if (aodOn > 0) {
+        obsLine = `Unmixed screen-off during AOD: <strong>${aodOn.toFixed(1)} mA</strong> (${aodOnH.toFixed(1)}h sample)`;
+      }
+      aodCard = `<div class="split-card" style="grid-column:1 / -1">
+          <div class="split-head">
+            <span class="split-title">Always On Display (Screen Doze)</span>
+            <span class="badge ${aodHVal >= 3 || aodMahVal >= 100 ? "bad" : "warn"}">${aodHVal >= 0.1 ? aodHVal.toFixed(1) + "h (" + num(s.aod_pct).toFixed(0) + "%)" : Math.round(aodMahVal) + " mAh"}</span>
+          </div>
+          <div class="split-metrics">
+            <span>Modeled: <strong>${Math.round(aodMahVal)} mAh</strong>${modeledRate > 0 ? ` (~${modeledRate.toFixed(1)} mA)` : ""}</span>
+            ${num(s.aod_discharge_mah) > 0 ? `<span>Doze discharge: <strong>${Math.round(num(s.aod_discharge_mah))} mAh</strong></span>` : ""}
+            ${s.overnight && typeof s.overnight.aod_h === "number" ? `<span>In sleep window: <strong>${num(s.overnight.aod_h).toFixed(1)}h</strong></span>` : ""}
+          </div>
+          ${obsLine ? `<div class="bar-meta">${obsLine}</div>` : ""}
+        </div>`;
+    }
+
+    splitEl.innerHTML = nightCard + dayCard + aodCard;
   } else {
     splitEl.style.display = "none";
     splitEl.innerHTML = "";
   }
 
-  // Hourly Chart
-  const hsvg = document.getElementById("expHourlySvg");
-  hsvg.innerHTML = "";
-  const hrs = Array.isArray(s.hourly) ? s.hourly : [];
-  document.getElementById("expHourlySub").textContent = hrs.length
-    ? `${hrs.length} tracked hours (${s.is_sdhms_only ? "SDHMS overnight buckets" : "batterystats history"})`
-    : "No hourly history available for this snapshot";
-  if (hrs.length) {
-    const W=680, H=190, pL=38, pR=32, pT=18, pB=30, pW=W-pL-pR, pH=H-pT-pB;
-    const posDrains = hrs.map(h => Math.max(0, num(h.drain_mah)));
-    const maxD = Math.max(100, ...posDrains);
-    for (let k = 0; k <= 3; k++) {
-      const yv = Math.round((maxD / 3) * k);
-      const y = pT + pH - (yv / maxD) * pH;
-      hsvg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
-      hsvg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9.5", "font-family":"var(--mono)"}, yv));
-    }
-    const step = pW / hrs.length;
-    const pts = [];
-    hrs.forEach((h, i) => {
-      const rawDr = num(h.drain_mah);
-      const dr = Math.max(0, rawDr);
-      const bw = Math.max(6, Math.min(34, step - 8));
-      const x = pL + i * step + (step - bw) / 2;
-      const bh = (dr / maxD) * pH;
-      const col = rawDr < 0 ? "var(--c4)" : (num(h.scr_on_m) < 1 && num(h.rate_ma) <= 35 ? "var(--ok)" : "var(--c1)");
-      hsvg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2, fill:col, opacity:"0.9"}));
-      if (dr > 0 && step >= 28) {
-        hsvg.appendChild(svgEl("text", {x:x+bw/2, y:pT+pH-bh-4, "text-anchor":"middle", fill:"var(--fg)", "font-size":"9", "font-family":"var(--mono)"}, Math.round(dr)));
-      }
-      const py = pT + pH - (Math.min(100, num(h.off_awk_pct)) / 100) * pH;
-      pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
-      hsvg.appendChild(svgEl("text", {x:x+bw/2, y:H-14, "text-anchor":"middle", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, String(h.hour || "").slice(-2) + "h"));
-      if (step >= 32) {
-        hsvg.appendChild(svgEl("text", {x:x+bw/2, y:H-3, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8", "font-family":"var(--mono)"}, num(h.scr_on_m) > 0 ? Math.round(num(h.scr_on_m)) + "m" : "off"));
-      }
-    });
-    if (pts.length > 1) {
-      hsvg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"1.8"}));
-    }
-    hsvg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "100%"));
-    hsvg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0%"));
-  }
+  renderExplorerHourly(s);
 
-  // Top Power Consumers
+  // Top Power Consumers (All / Screen-Off toggle)
   const sf = s.sf_summary || {};
   document.getElementById("expSfBadge").textContent = num(sf.uids) ? `SF: ${num(sf.est_mah)} mAh (${Math.round(num(sf.uids))} UIDs)` : "SF inactive";
-  document.getElementById("expAppSub").textContent = s.silent_reboot
-    ? "CPU scaled by ProcCPU/TotCPU to remove soft-reboot inflation · tap app for history"
-    : "Clean cycle · tap any app to view its multi-cycle trend";
-  const appsEl = document.getElementById("expApps");
-  const apps = (s.top_apps || []).slice(0, 12);
-  appsEl.innerHTML = "";
-  if (!apps.length) {
-    appsEl.innerHTML = '<div class="muted" style="font-size:12px">Per-app power reset during charging; overnight totals recovered from SDHMS.</div>';
+  const hasOff = !!(s.has_off_split && Array.isArray(s.top_off_apps) && s.top_off_apps.length);
+  const modeTabs = document.getElementById("expAppModeTabs");
+  if (hasOff) {
+    modeTabs.style.display = "inline-flex";
   } else {
-    const maxA = Math.max(1, ...apps.map(a => num(a.mah)));
-    apps.forEach(a => {
-      const barPct = Math.min(100, (num(a.mah) / maxA) * 100);
-      const col = a.sf ? "var(--c4)" : (a.uid === "1000" || a.uid === "0" ? "var(--muted)" : "var(--c1)");
-      const detail = [
-        num(a.cpu_mah) ? `CPU ${num(a.cpu_mah).toFixed(1)}` : "",
-        num(a.scr_mah) ? `Scr ${num(a.scr_mah).toFixed(1)}` : "",
-        num(a.mob_mah) ? `Mob ${num(a.mob_mah).toFixed(1)}` : "",
-        num(a.wl_mah) ? `WL ${num(a.wl_mah).toFixed(1)}` : "",
-        num(a.bt_mah) ? `BT ${num(a.bt_mah).toFixed(1)}` : "",
-        num(a.av_mah) ? `A/V ${num(a.av_mah).toFixed(1)}` : "",
-        num(a.net_mb) >= 5 ? `${Math.round(num(a.net_mb))} MB` : ""
-      ].filter(Boolean).slice(0, 4).join(" · ");
-      const shareStr = `${num(a.pct).toFixed(1)}%${num(a.mah_per_hr) > 0 ? ` · ${num(a.mah_per_hr).toFixed(1)} mAh/h` : ""}`;
-      const dispName = String(a.name || "").replace(/\s*\[SF\]\s*$/i, "").trim() || a.name;
-      const row = document.createElement("div");
-      row.className = "bar-row clickable";
-      row.innerHTML = `
-        <div class="bar-head">
-          <div class="bar-title">
-            <span class="bar-name">${esc(dispName)}</span>${a.sf ? '<span class="badge sf">SF</span>' : ""}
-          </div>
-          <span class="bar-val">${num(a.mah).toFixed(1)} mAh</span>
-        </div>
-        <div class="bar-stats">
-          <span>${esc(shareStr)}</span>
-          ${detail ? `<span>${esc(detail)}</span>` : ""}
-        </div>
-        <div class="track"><div class="fill" style="width:${barPct.toFixed(1)}%;background:${col}"></div></div>`;
-      row.addEventListener("click", () => {
-        selectedAppKey = appGroupKey(a);
-        appScope = "all";
-        renderAppScopePills();
-        renderAppUsageView();
-        switchView("apps");
-      });
-      appsEl.appendChild(row);
-    });
+    modeTabs.style.display = "none";
+    expAppMode = "all";
   }
+  document.querySelectorAll("#expAppModeTabs .seg-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.mode === expAppMode);
+  });
+  renderExplorerApps(s);
 
   // Top Wakelocks & Wakeups
   document.getElementById("expFsdBadge").textContent = `FSD ${Math.round(num(s.fsd_min))}m (${Math.round(num(s.fsd_cnt))}x)`;
@@ -1629,12 +1939,200 @@ function renderExplorer(id) {
     html += wls.map(w => `<div class="wake-row"><span class="wake-lbl"><strong>${esc(w.app)}</strong> · ${esc(w.tag)}</span><span class="wake-val">${num(w.min).toFixed(1)}m (${Math.round(num(w.count))}x)</span></div>`).join("");
     wEl.innerHTML = html;
   }
+
+  // Network Packet Wakeups (wakeupap=)
+  const wapBadge = document.getElementById("expWakeupApBadge");
+  const wapEl = document.getElementById("expWakeupAp");
+  const hasWapField = !s.is_sdhms_only && ("wakeupap_off" in s || "wakeupap_total" in s);
+  const waps = Array.isArray(s.top_wakeupap) ? s.top_wakeupap.slice(0, 8) : [];
+  if (!hasWapField) {
+    wapBadge.textContent = "n/a";
+    wapEl.innerHTML = '<div class="muted" style="font-size:12px">Not captured in this snapshot.</div>';
+  } else if (!waps.length) {
+    wapBadge.textContent = "0 off / 0 tot";
+    wapEl.innerHTML = '<div class="muted" style="font-size:12px">No on-battery wakeupap packet wakeups recorded in this cycle.</div>';
+  } else {
+    wapBadge.textContent = `${Math.round(num(s.wakeupap_off))} off / ${Math.round(num(s.wakeupap_total))} tot`;
+    const maxWap = Math.max(1, ...waps.map(w => num(w.off) || num(w.total)));
+    wapEl.innerHTML = waps.map(w => {
+      const val = num(w.off);
+      const pct = Math.min(100, ((val || num(w.total)) / maxWap) * 100);
+      const col = w.sf ? "var(--c4)" : (w.uid === "1000" || w.uid === "1073" ? "var(--muted)" : "var(--c1)");
+      const dispName = String(w.name || w.pkg || w.uid).replace(/\s*\[SF\]\s*$/i, "").trim();
+      const rateStr = num(w.off_per_hr) > 0 ? `${num(w.off_per_hr).toFixed(1)}/h · ` : "";
+      return `<div class="bar-row">
+        <div class="wake-row">
+          <span class="wake-lbl"><strong>${esc(dispName)}</strong>${w.sf ? ' <span class="badge sf">SF</span>' : ""}</span>
+          <span class="wake-val">${Math.round(val)}x off · ${rateStr}${Math.round(num(w.total))} tot</span>
+        </div>
+        <div class="track"><div class="fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+      </div>`;
+    }).join("");
+  }
+
+  // BLE Scan & Wi-Fi Multicast Holders
+  const holdBadge = document.getElementById("expHoldersBadge");
+  const holdEl = document.getElementById("expHolders");
+  const hasHolderFields = "mcast_holders" in s || "ble_holders" in s;
+  const mcasts = Array.isArray(s.mcast_holders) ? s.mcast_holders.slice(0, 6) : [];
+  const bles = Array.isArray(s.ble_holders) ? s.ble_holders.slice(0, 6) : [];
+  const btScanStr = num(s.bt_scan_m) >= 1 ? fmtMins(s.bt_scan_m) : "0m";
+  holdBadge.textContent = s.is_sdhms_only ? "n/a" : `BT ${btScanStr} · mcast ${num(s.mcast_h).toFixed(1)}h`;
+  if (!hasHolderFields || s.is_sdhms_only) {
+    holdEl.innerHTML = '<div class="muted" style="font-size:12px">Holder attribution not captured in this snapshot.</div>';
+  } else if (!mcasts.length && !bles.length) {
+    holdEl.innerHTML = '<div class="muted" style="font-size:12px">No Wi-Fi multicast locks (&ge;1s) or BLE scans (&ge;1m) recorded.</div>';
+  } else {
+    let hHtml = "";
+    hHtml += '<div class="holder-sub">Wi-Fi Multicast Lock Holders</div>';
+    if (!mcasts.length) {
+      hHtml += '<div class="muted" style="font-size:11.5px">None (&lt;1s)</div>';
+    } else {
+      hHtml += mcasts.map(m => {
+        const dn = String(m.name || m.pkg || m.uid).replace(/\s*\[SF\]\s*$/i, "").trim();
+        return `<div class="wake-row"><span class="wake-lbl"><strong>${esc(dn)}</strong>${m.sf ? ' <span class="badge sf">SF</span>' : ""}</span><span class="wake-val">${esc(fmtMins(m.min))} (${Math.round(num(m.count))}x)</span></div>`;
+      }).join("");
+    }
+    hHtml += '<div class="holder-sub">Bluetooth LE Scan Holders</div>';
+    if (!bles.length) {
+      hHtml += '<div class="muted" style="font-size:11.5px">None (&lt;1m)</div>';
+    } else {
+      hHtml += bles.map(b => {
+        const dn = String(b.name || b.pkg || b.uid).replace(/\s*\[SF\]\s*$/i, "").trim();
+        const durTxt = num(b.bg_min) >= 1 ? `${fmtMins(b.bg_min)} bg` : fmtMins(b.min);
+        const resTxt = `${Math.round(num(b.results))} res`;
+        const runTag = b.running ? ' <span class="badge warn">running</span>' : "";
+        return `<div class="wake-row"><span class="wake-lbl"><strong>${esc(dn)}</strong>${b.sf ? ' <span class="badge sf">SF</span>' : ""}${runTag}</span><span class="wake-val">${esc(durTxt)} · ${esc(resTxt)}</span></div>`;
+      }).join("");
+    }
+    holdEl.innerHTML = hHtml;
+  }
+}
+
+function renderExplorerHourly(s) {
+  const hsvg = document.getElementById("expHourlySvg");
+  hsvg.innerHTML = "";
+  const hrs = Array.isArray(s.hourly) ? s.hourly : [];
+  document.getElementById("expHourlySub").textContent = hrs.length
+    ? `${hrs.length} tracked hours (${s.is_sdhms_only ? "SDHMS overnight buckets" : "batterystats history"})`
+    : "No hourly history available for this snapshot";
+  if (!hrs.length) {
+    const { W, H } = sizeSvg1to1(hsvg, 150, 0);
+    hsvg.appendChild(svgEl("text", {x:W/2, y:H/2, "text-anchor":"middle", fill:"var(--muted)", "font-size":"12"}, "No hourly history available"));
+    return;
+  }
+  const pL = 38, pR = 36, pT = 18, pB = 34;
+  const minW = pL + pR + hrs.length * 36;
+  const { W, H, wrap } = sizeSvg1to1(hsvg, 195, minW);
+  const pW = W - pL - pR, pH = H - pT - pB;
+  const posDrains = hrs.map(h => Math.max(0, num(h.drain_mah)));
+  const maxD = Math.max(100, ...posDrains);
+  for (let k = 0; k <= 3; k++) {
+    const yv = Math.round((maxD / 3) * k);
+    const y = pT + pH - (yv / maxD) * pH;
+    hsvg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
+    hsvg.appendChild(svgEl("text", {x:pL-6, y:y+3.5, "text-anchor":"end", fill:"var(--muted)", "font-size":"10", "font-family":"var(--mono)"}, yv));
+  }
+  const step = pW / hrs.length;
+  const pts = [];
+  hrs.forEach((h, i) => {
+    const rawDr = num(h.drain_mah);
+    const dr = Math.max(0, rawDr);
+    const bw = Math.max(14, Math.min(34, step - 10));
+    const cx = pL + i * step + step / 2;
+    const x = cx - bw / 2;
+    const bh = (dr / maxD) * pH;
+    const aodActive = num(h.scr_on_m) < 1 && num(h.doze_m) >= 15;
+    const col = rawDr < 0 ? "var(--c4)" : (aodActive ? "var(--bad)" : (num(h.scr_on_m) < 1 && num(h.rate_ma) <= 35 ? "var(--ok)" : "var(--c1)"));
+    hsvg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:col, opacity:"0.9"}));
+    if (dr > 0) {
+      hsvg.appendChild(svgEl("text", {x:cx, y:pT+pH-bh-5, "text-anchor":"middle", fill:"var(--fg)", "font-size":"9.5", "font-family":"var(--mono)"}, Math.round(dr)));
+    }
+    const py = pT + pH - (Math.min(100, num(h.off_awk_pct)) / 100) * pH;
+    pts.push(`${cx.toFixed(1)},${py.toFixed(1)}`);
+    hsvg.appendChild(svgEl("text", {x:cx, y:H-18, "text-anchor":"middle", fill:"var(--muted)", "font-size":"9.5", "font-family":"var(--mono)"}, String(h.hour || "").slice(-2) + "h"));
+    const subLbl = num(h.scr_on_m) > 0
+      ? Math.round(num(h.scr_on_m)) + "m"
+      : (num(h.doze_m) >= 15 ? "AOD" : "off");
+    hsvg.appendChild(svgEl("text", {x:cx, y:H-5, "text-anchor":"middle", fill: subLbl === "AOD" ? "var(--bad)" : "var(--muted)", "font-size":"8.5", "font-family":"var(--mono)"}, subLbl));
+  });
+  if (pts.length > 1) {
+    hsvg.appendChild(svgEl("polyline", {points:pts.join(" "), fill:"none", stroke:"var(--c3)", "stroke-width":"2"}));
+  }
+  hsvg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"9.5", "font-family":"var(--mono)"}, "100%"));
+  hsvg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"9.5", "font-family":"var(--mono)"}, "0%"));
+  scrollWrapToEnd(wrap);
+}
+
+function renderExplorerApps(s) {
+  const isOff = expAppMode === "off" && s.has_off_split && Array.isArray(s.top_off_apps) && s.top_off_apps.length;
+  document.getElementById("expAppSub").textContent = isOff
+    ? `Screen-off/doze modeled power (${num(s.screen_off_h).toFixed(1)}h off · ${Math.round(num(s.off_discharge_mah))} mAh) · tap app for history`
+    : (s.silent_reboot
+        ? "CPU scaled by ProcCPU/TotCPU to remove soft-reboot inflation · tap app for history"
+        : "Clean cycle · tap any app to view its multi-cycle trend");
+  const appsEl = document.getElementById("expApps");
+  const apps = (isOff ? s.top_off_apps : (s.top_apps || [])).slice(0, 12);
+  appsEl.innerHTML = "";
+  if (!apps.length) {
+    appsEl.innerHTML = '<div class="muted" style="font-size:12px">Per-app power reset during charging; overnight totals recovered from SDHMS.</div>';
+    return;
+  }
+  const maxA = Math.max(1, ...apps.map(a => num(a.mah)));
+  apps.forEach(a => {
+    const barPct = Math.min(100, (num(a.mah) / maxA) * 100);
+    const col = a.sf ? "var(--c4)" : (a.uid === "1000" || a.uid === "0" ? "var(--muted)" : "var(--c1)");
+    const detail = isOff
+      ? [
+          num(a.cpu_mah) ? `CPU ${num(a.cpu_mah).toFixed(1)}` : "",
+          num(a.mob_mah) ? `Mob ${num(a.mob_mah).toFixed(1)}` : "",
+          num(a.wifi_mah) ? `WiFi ${num(a.wifi_mah).toFixed(1)}` : "",
+          num(a.wl_mah) ? `WL ${num(a.wl_mah).toFixed(1)}` : "",
+          num(a.bt_mah) ? `BT ${num(a.bt_mah).toFixed(1)}` : "",
+          num(a.sens_mah) ? `Sens ${num(a.sens_mah).toFixed(1)}` : ""
+        ].filter(Boolean).slice(0, 4).join(" · ")
+      : [
+          num(a.off_mah) >= 1 ? `Off ${num(a.off_mah).toFixed(1)}` : "",
+          num(a.cpu_mah) ? `CPU ${num(a.cpu_mah).toFixed(1)}` : "",
+          num(a.scr_mah) ? `Scr ${num(a.scr_mah).toFixed(1)}` : "",
+          num(a.mob_mah) ? `Mob ${num(a.mob_mah).toFixed(1)}` : "",
+          num(a.wl_mah) ? `WL ${num(a.wl_mah).toFixed(1)}` : "",
+          num(a.bt_mah) ? `BT ${num(a.bt_mah).toFixed(1)}` : "",
+          num(a.av_mah) ? `A/V ${num(a.av_mah).toFixed(1)}` : "",
+          num(a.net_mb) >= 5 ? `${Math.round(num(a.net_mb))} MB` : ""
+        ].filter(Boolean).slice(0, 4).join(" · ");
+    const shareStr = `${num(a.pct).toFixed(1)}%${num(a.mah_per_hr) > 0 ? ` · ${num(a.mah_per_hr).toFixed(1)} mAh/h` : ""}`;
+    const dispName = String(a.name || "").replace(/\s*\[SF\]\s*$/i, "").trim() || a.name;
+    const row = document.createElement("div");
+    row.className = "bar-row clickable";
+    row.innerHTML = `
+      <div class="bar-head">
+        <div class="bar-title">
+          <span class="bar-name">${esc(dispName)}</span>${a.sf ? '<span class="badge sf">SF</span>' : ""}
+        </div>
+        <span class="bar-val">${num(a.mah).toFixed(1)} mAh</span>
+      </div>
+      <div class="bar-stats">
+        <span>${esc(shareStr)}</span>
+        ${detail ? `<span>${esc(detail)}</span>` : ""}
+      </div>
+      <div class="track"><div class="fill" style="width:${barPct.toFixed(1)}%;background:${col}"></div></div>`;
+    row.addEventListener("click", () => {
+      selectedAppKey = appGroupKey(a);
+      appScope = isOff ? "screen_off" : "all";
+      renderAppScopePills();
+      renderAppUsageView();
+      switchView("apps");
+    });
+    appsEl.appendChild(row);
+  });
 }
 
 // VIEW 3: APP USAGE TRACKER
 function getScopedSnapshots(scope) {
   if (scope === "day") return VALID.filter(s => s.session_type === "daytime" || s.session_type === "mixed");
   if (scope === "overnight") return VALID.filter(s => s.session_type === "overnight");
+  if (scope === "screen_off") return VALID.filter(s => s.has_off_split && Array.isArray(s.top_off_apps) && s.top_off_apps.length);
   return VALID;
 }
 
@@ -1643,6 +2141,7 @@ function renderAppScopePills() {
   el.innerHTML = "";
   const scopes = [
     { key: "all", label: `All Cycles (${VALID.length})` },
+    { key: "screen_off", label: `Screen-Off (${getScopedSnapshots("screen_off").length})` },
     { key: "day", label: `Active Day / Mixed (${getScopedSnapshots("day").length})` },
     { key: "overnight", label: `Overnight Only (${getScopedSnapshots("overnight").length})` }
   ];
@@ -1661,7 +2160,7 @@ function renderAppScopePills() {
 
 function renderAppUsageView() {
   const scoped = getScopedSnapshots(appScope);
-  const { list, cyclesWithApps } = aggregateApps(scoped);
+  const { list, cyclesWithApps } = aggregateApps(scoped, appScope === "screen_off");
   document.getElementById("appScopeBadge").textContent = `${list.length} apps · ${cyclesWithApps} cycle(s)`;
 
   const rankEl = document.getElementById("appRankList");
@@ -1673,7 +2172,8 @@ function renderAppUsageView() {
     document.getElementById("appDetailKpis").innerHTML = "";
     const svg = document.getElementById("appTrendSvg");
     svg.innerHTML = "";
-    svg.appendChild(svgEl("text", {x:340, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "No per-app data available for this filter"));
+    const { W, H } = sizeSvg1to1(svg, 150, 0);
+    svg.appendChild(svgEl("text", {x:W/2, y:H/2, "text-anchor":"middle", fill:"var(--muted)", "font-size":"12"}, "No per-app data for this filter"));
     rankEl.innerHTML = '<div class="muted" style="font-size:12px">Capture a full cycle or switch scope to All Cycles to inspect per-app battery usage.</div>';
     return;
   }
@@ -1694,6 +2194,7 @@ function renderAppUsageView() {
       app.avgCpu ? `CPU ${app.avgCpu}` : "",
       app.avgScr ? `Scr ${app.avgScr}` : "",
       app.avgMob ? `Mob ${app.avgMob}` : "",
+      app.avgWifi ? `WiFi ${app.avgWifi}` : "",
       app.avgWl ? `WL ${app.avgWl}` : "",
       app.avgAv ? `A/V ${app.avgAv}` : "",
       app.avgBt ? `BT ${app.avgBt}` : ""
@@ -1750,11 +2251,15 @@ function renderSelectedAppTrend(app) {
   svg.innerHTML = "";
   const hist = app.history.slice(-14);
   if (!hist.length) {
-    svg.appendChild(svgEl("text", {x:340, y:92, "text-anchor":"middle", fill:"var(--muted)", "font-size":"11"}, "No history points for this app"));
+    const { W, H } = sizeSvg1to1(svg, 150, 0);
+    svg.appendChild(svgEl("text", {x:W/2, y:H/2, "text-anchor":"middle", fill:"var(--muted)", "font-size":"12"}, "No history points for this app"));
     return;
   }
 
-  const W=680, H=185, pL=38, pR=38, pT=18, pB=32, pW=W-pL-pR, pH=H-pT-pB;
+  const pL = 38, pR = 40, pT = 18, pB = 34;
+  const minW = pL + pR + hist.length * 46;
+  const { W, H, wrap } = sizeSvg1to1(svg, 185, minW);
+  const pW = W - pL - pR, pH = H - pT - pB;
   const maxMah = Math.max(20, ...hist.map(h => num(h.mah) * 1.15));
   const maxRate = Math.max(5, ...hist.map(h => num(h.mah_per_hr) * 1.2));
 
@@ -1762,28 +2267,29 @@ function renderSelectedAppTrend(app) {
     const yv = Math.round((maxMah / 3) * k);
     const y = pT + pH - (yv / maxMah) * pH;
     svg.appendChild(svgEl("line", {x1:pL, y1:y, x2:W-pR, y2:y, stroke:"var(--border)", "stroke-dasharray": k ? "2,3" : "none"}));
-    svg.appendChild(svgEl("text", {x:pL-5, y:y+3, "text-anchor":"end", fill:"var(--muted)", "font-size":"9", "font-family":"var(--mono)"}, yv));
+    svg.appendChild(svgEl("text", {x:pL-6, y:y+3.5, "text-anchor":"end", fill:"var(--muted)", "font-size":"10", "font-family":"var(--mono)"}, yv));
   }
 
   const step = pW / hist.length;
   const col = app.sf ? "var(--c4)" : (app.uid === "1000" || app.uid === "0" ? "var(--muted)" : "var(--c1)");
   const pts = [];
   hist.forEach((h, i) => {
-    const bw = Math.max(12, Math.min(36, step - 12));
-    const x = pL + i * step + (step - bw) / 2;
+    const bw = Math.max(16, Math.min(36, step - 12));
+    const cx = pL + i * step + step / 2;
+    const x = cx - bw / 2;
     const bh = (num(h.mah) / maxMah) * pH;
     svg.appendChild(svgEl("rect", {x, y:pT+pH-bh, width:bw, height:bh, rx:2.5, fill:col, opacity:"0.88"}));
     svg.appendChild(svgEl("text", {
-      x:x+bw/2, y:pT+pH-bh-5, "text-anchor":"middle", fill:"var(--fg)",
-      "font-size":"8.5", "font-family":"var(--mono)", "font-weight":"600",
+      x:cx, y:pT+pH-bh-5, "text-anchor":"middle", fill:"var(--fg)",
+      "font-size":"9.5", "font-family":"var(--mono)", "font-weight":"600",
       stroke:"var(--card)", "stroke-width":"3", "paint-order":"stroke"
     }, num(h.mah).toFixed(0)));
 
     const py = pT + pH - (Math.min(maxRate, num(h.mah_per_hr)) / maxRate) * pH;
-    pts.push(`${(x + bw / 2).toFixed(1)},${py.toFixed(1)}`);
+    pts.push(`${cx.toFixed(1)},${py.toFixed(1)}`);
 
-    svg.appendChild(svgEl("text", {x:x+bw/2, y:H-15, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8.5"}, h.shortLabel));
-    svg.appendChild(svgEl("text", {x:x+bw/2, y:H-4, "text-anchor":"middle", fill:"var(--muted)", "font-size":"7.5", "font-family":"var(--mono)"}, `${sessionShortTag(h.session_type)} · ${num(h.mah_per_hr).toFixed(1)}/h`));
+    svg.appendChild(svgEl("text", {x:cx, y:H-18, "text-anchor":"middle", fill:"var(--muted)", "font-size":"9.5"}, h.shortLabel));
+    svg.appendChild(svgEl("text", {x:cx, y:H-5, "text-anchor":"middle", fill:"var(--muted)", "font-size":"8.5", "font-family":"var(--mono)"}, `${sessionShortTag(h.session_type)} · ${num(h.mah_per_hr).toFixed(1)}/h`));
   });
 
   if (pts.length > 1) {
@@ -1791,11 +2297,12 @@ function renderSelectedAppTrend(app) {
   }
   pts.forEach(p => {
     const [cx, cy] = p.split(",");
-    svg.appendChild(svgEl("circle", {cx, cy, r:"3", fill:"var(--c3)"}));
+    svg.appendChild(svgEl("circle", {cx, cy, r:"3.2", fill:"var(--c3)"}));
   });
 
-  svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, maxRate.toFixed(0) + "/h"));
-  svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"8.5", "font-family":"var(--mono)"}, "0/h"));
+  svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+4, fill:"var(--c3)", "font-size":"9.5", "font-family":"var(--mono)"}, maxRate.toFixed(0) + "/h"));
+  svg.appendChild(svgEl("text", {x:W-pR+4, y:pT+pH+3, fill:"var(--c3)", "font-size":"9.5", "font-family":"var(--mono)"}, "0/h"));
+  scrollWrapToEnd(wrap);
 }
 
 // VIEW 0: HOURLY USAGE
@@ -2410,7 +2917,7 @@ function renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS) 
     if (topNightApp) parts.push(`Top overnight consumer: ${topNightApp.name} (${topNightApp.avgMah.toFixed(1)} mAh/night)`);
 
     const badgeTxt = `${dayAvgMa != null ? "Day " + dayAvgMa + " mA" : "Day —"} · ${nightAvgMa != null ? "Night " + nightAvgMa + " mA" : "Night —"}`;
-    const cls = (nightAvgMa != null && nightAvgMa <= 35 && (dayAvgMa == null || dayAvgMa <= 260)) ? "ok" : "warn";
+    const cls = (nightAvgMa != null && nightAvgMa <= 30 && (dayAvgMa == null || dayAvgMa <= 260)) ? "ok" : "warn";
     cards.push({
       cls,
       title: "Active Day vs. Overnight Balance",
@@ -2433,28 +2940,95 @@ function renderDiagnostics(LATEST_FULL, LATEST_NIGHT, LATEST_DAY, NIGHTS, DAYS) 
     });
   }
 
-  if (num(LATEST_FULL.mcast_h) > 0.5 && num(LATEST_FULL.on_battery_h) > 1 && num(LATEST_FULL.mcast_h) / num(LATEST_FULL.on_battery_h) > 0.4) {
+  // Always-On Display / Screen Doze Impact
+  const aodH = num(LATEST_FULL.aod_h);
+  const aodMah = num(LATEST_FULL.aod_mah);
+  const aodDisch = num(LATEST_FULL.aod_discharge_mah);
+  const aodOnMa = num(LATEST_FULL.aod_on_ma);
+  const aodOffMa = num(LATEST_FULL.aod_off_ma);
+  const aodOnH = num(LATEST_FULL.aod_on_h);
+  const aodOffH = num(LATEST_FULL.aod_off_h);
+  if (aodH >= 0.5 || aodMah >= 30) {
+    const sev = (aodH >= 3.0 || aodMah >= 100) ? "bad" : "warn";
+    const badge = aodH >= 0.1 ? `${aodH.toFixed(1)}h · ${Math.round(aodMah)} mAh` : `${Math.round(aodMah)} mAh`;
+    const modeledRate = (aodH >= 0.5 && aodMah > 0) ? round1(aodMah / aodH) : 0;
+    const parts = [];
+    if (aodH >= 0.1) parts.push(`Always On Display stayed active for ${aodH.toFixed(1)}h (${num(LATEST_FULL.aod_pct).toFixed(0)}% of cycle, ${Math.round(aodMah)} mAh modeled${modeledRate > 0 ? ` ≈ ${modeledRate.toFixed(1)} mA` : ""}${aodDisch > 0 ? `, ${Math.round(aodDisch)} mAh discharged during screen doze` : ""})`);
+    else parts.push(`Ambient Display / AOD consumed ${Math.round(aodMah)} mAh in the latest cycle`);
+    if (aodOnMa > 0 && aodOffMa > 0) {
+      parts.push(`Unmixed screen-off drain was ${aodOnMa.toFixed(1)} mA during AOD (${aodOnH.toFixed(1)}h) and ${aodOffMa.toFixed(1)} mA without (${aodOffH.toFixed(1)}h)`);
+    }
+    parts.push("Switch AOD to Tap-to-Show, disable 'Show for new notifications', or enable 'Turn off Always On Display' in Power Saving / Sleep Mode.");
+    cards.push({ cls: sev, title: "Always-On Display Impact", badge, body: parts.join(". ") });
+  }
+
+  // Screen-Off Top Consumers (when split available)
+  const offApps = Array.isArray(LATEST_FULL.top_off_apps) ? LATEST_FULL.top_off_apps : [];
+  if (offApps.length) {
+    const topOff = offApps[0];
+    const sysOff = offApps.find(a => a.uid === "1000");
+    const nonSysOff = offApps.find(a => a.uid !== "1000" && a.uid !== "0");
+    const parts = [`Top screen-off consumer: ${topOff.name} (${num(topOff.mah).toFixed(1)} mAh, ${num(topOff.pct).toFixed(1)}% of screen-off drain)`];
+    if (sysOff && num(sysOff.mob_mah) >= 25) {
+      parts.push(`Android System screen-off mobile radio was ${num(sysOff.mob_mah).toFixed(1)} mAh (check VoWiFi/IMS keepalives or dual-SIM LTE standby)`);
+    }
+    if (nonSysOff && num(nonSysOff.mah) >= 5) {
+      parts.push(`Top user/service app screen-off: ${nonSysOff.name} (${num(nonSysOff.mah).toFixed(1)} mAh)`);
+    }
+    const cls = (num(LATEST_FULL.off_ma) > 50 || (sysOff && num(sysOff.mob_mah) >= 35)) ? "warn" : "ok";
     cards.push({
-      cls: "bad",
-      title: "High Wi-Fi Multicast Lock Time",
-      badge: `${num(LATEST_FULL.mcast_h).toFixed(1)}h / ${num(LATEST_FULL.on_battery_h).toFixed(1)}h`,
-      body: "An app or service (e.g. Wireless Debugging, KDE Connect, Cast/mDNS discovery) held a Wi-Fi multicast lock, preventing APF from dropping LAN mDNS/broadcast packets in hardware."
+      cls,
+      title: "Screen-Off Power Split",
+      badge: `${topOff.name} ${num(topOff.mah).toFixed(0)} mAh`,
+      body: parts.join(". ") + "."
+    });
+  }
+
+  // Network Packet Wakeups (wakeupap=)
+  const waps = Array.isArray(LATEST_FULL.top_wakeupap) ? LATEST_FULL.top_wakeupap : [];
+  const wapOff = Math.round(num(LATEST_FULL.wakeupap_off));
+  if (waps.length && (wapOff >= 80 || num(waps[0].off) >= 40)) {
+    const top3 = waps.slice(0, 3).map(w => `${w.name} (${Math.round(num(w.off))}x)`).join(", ");
+    cards.push({
+      cls: wapOff >= 300 ? "bad" : "warn",
+      title: "Frequent Screen-Off Network Wakeups (wakeupap)",
+      badge: `${wapOff}x off`,
+      body: `Network packets woke the CPU ${wapOff} times while screen was off. Top sources: ${top3}. Review push/heartbeat intervals or restrict background data for chatty apps.`
+    });
+  }
+
+  // Wi-Fi Multicast Lock Holders
+  const mcastHolders = Array.isArray(LATEST_FULL.mcast_holders) ? LATEST_FULL.mcast_holders : [];
+  const mcastH = num(LATEST_FULL.mcast_h);
+  const mcastRatio = num(LATEST_FULL.on_battery_h) > 1 ? mcastH / num(LATEST_FULL.on_battery_h) : 0;
+  if (mcastH >= 0.5 || mcastRatio > 0.4) {
+    const holderNames = mcastHolders.slice(0, 3).map(m => `${m.name} (${fmtMins(m.min)}, ${Math.round(num(m.count))}x)`).join(", ");
+    cards.push({
+      cls: mcastRatio > 0.4 ? "bad" : "warn",
+      title: mcastRatio > 0.4 ? "High Wi-Fi Multicast Lock Time" : "Wi-Fi Multicast Lock Activity",
+      badge: `${mcastH.toFixed(1)}h / ${num(LATEST_FULL.on_battery_h).toFixed(1)}h`,
+      body: (holderNames ? `Held by: ${holderNames}. ` : "") + "Multicast locks prevent APF from dropping LAN mDNS/broadcast packets in Wi-Fi firmware, increasing wakeups on busy networks."
     });
   } else {
     cards.push({
       cls: "ok",
       title: "Wi-Fi Multicast Filtering Healthy",
-      badge: `mcast ${num(LATEST_FULL.mcast_h).toFixed(1)}h`,
+      badge: `mcast ${mcastH.toFixed(1)}h`,
       body: "Multicast locks were minimal in the latest full cycle, allowing APF hardware packet filtering to sleep cleanly on busy Wi-Fi networks."
     });
   }
 
-  if (num(LATEST_FULL.aod_mah) >= 30) {
+  // Continuous Background BLE Scan Holders
+  const bleHolders = Array.isArray(LATEST_FULL.ble_holders) ? LATEST_FULL.ble_holders : [];
+  const bgBle = bleHolders.filter(b => num(b.bg_min) >= 60);
+  if (bgBle.length) {
+    const topBle = bgBle[0];
+    const summary = bgBle.slice(0, 3).map(b => `${b.name} (${fmtMins(b.bg_min)} bg, ${Math.round(num(b.results))} results${b.running ? ", running" : ""})`).join("; ");
     cards.push({
-      cls: "warn",
-      title: "Always-On Display Impact",
-      badge: `${Math.round(num(LATEST_FULL.aod_mah))} mAh`,
-      body: "Ambient Display / AOD consumed noticeable energy in the latest cycle. Switching to Tap-to-Show typically saves 15–25 mA overnight."
+      cls: num(topBle.bg_min) >= 360 && num(topBle.results) > 50 ? "warn" : "ok",
+      title: "Continuous Background BLE Scanning",
+      badge: `${fmtMins(topBle.bg_min)} bg`,
+      body: `Active background BLE scanners: ${summary}. Hardware-offloaded low-power scans with 0 results (e.g. Quick Share / Nearby visibility) have small impact (~0.2%), while high-result active scans wake the AP more often.`
     });
   }
 
